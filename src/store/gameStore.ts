@@ -15,7 +15,9 @@ import {
   createCombat,
   createPlayer,
   forgeOutcome,
+  hasFreeStash,
   isEncounter,
+  payFor,
   missingAfterWin,
   COMBO_MULTIPLIER,
   STAGING_CAP,
@@ -33,6 +35,7 @@ import {
   isMerge,
   isRestorable,
 } from "@/engine/gitSimulator";
+import { POP_BONUS, stashedFiles } from "@/engine/timeTravel";
 
 export type Pose = "idle" | "attack" | "hit";
 /** Cards = mouse only, terminal = keyboard only. Both run the same commands. */
@@ -388,6 +391,52 @@ function present(
         },
       };
     }
+    case "curse":
+      return {
+        windup: IDLE,
+        impact: {
+          hero: "hit",
+          enemy: "idle",
+          aura: "poison",
+          floats: [{ target: "hero", text: c.cursed(event.amount), tone: "poison" }],
+        },
+        line: { text: t.curse(event.amount, event.stacks), tone: "poison" },
+      };
+    case "corrupt":
+      return {
+        windup: { hero: "idle", enemy: "attack" },
+        impact: {
+          ...IDLE,
+          aura: event.files.length ? "poison" : undefined,
+          files: infection(event.files),
+          floats: [{ target: "enemy", text: c.corrupted(event.files.length), tone: "file" }],
+        },
+        line: { text: t.corrupt(enemy, event.files.map((f) => f.name).join(", ")), tone: "poison" },
+      };
+    case "hex":
+    case "forced":
+      return {
+        windup: { hero: "idle", enemy: "attack" },
+        impact: {
+          ...IDLE,
+          aura: "poison",
+          floats: [{ target: "hero", text: event.type === "hex" ? c.hexed : c.forced, tone: "poison" }],
+        },
+        line: {
+          text: event.type === "hex" ? t.hex(enemy, event.commit?.id) : t.forced(enemy, event.commit.id),
+          tone: "poison",
+        },
+      };
+    case "revive":
+      return {
+        windup: IDLE,
+        impact: {
+          ...IDLE,
+          aura: "relief",
+          floats: [{ target: "hero", text: c.revived(event.amount), tone: "heal" }],
+        },
+        line: { text: t.revive(event.amount), tone: "success" },
+      };
     case "armor":
       return {
         windup: IDLE,
@@ -655,7 +704,7 @@ const createGame: StateCreator<GameStore> = (set, get) => {
       if (!result.ok) return;
 
       const { verb, git, cost, pushed = [], restored = 0 } = result;
-      const combat = { ...battle.combat, energy: battle.combat.energy - cost };
+      const { combat, refunded, healed } = payFor(battle.combat, verb, cost);
       const outcome = resolveCommand(combat, result, { cli: controlMode === "terminal" });
       // `restoreFiles` replaces exactly the files it cleans.
       const cleansed = battle.git.workingDir
@@ -669,12 +718,27 @@ const createGame: StateCreator<GameStore> = (set, get) => {
             files: { kind: "cleansed", ids: cleansed },
           }
         : undefined;
+      const vault = stashedFiles(git).length - stashedFiles(battle.git).length;
+      const c = strings.combat;
+      const say = (text: string, tone: FloatTone, aura?: Aura): Fx => ({
+        ...IDLE,
+        key: nextId++,
+        aura,
+        floats: [{ target: "hero", text, tone }],
+      });
+      const timeFx: Partial<Record<typeof verb, () => Fx>> = {
+        stash: () => say(c.stashedFloat(vault), "file"),
+        pop: () => say(c.popBonus(POP_BONUS), "block", "power"),
+        reset: () => say(refunded ? `${c.resetFloat} ${c.refunded(refunded)}` : c.resetFloat, "file"),
+        revert: () => say(c.gainHp(healed), "heal", "relief"),
+      };
+      if (refunded) get().print([{ text: strings.terminal.refund(refunded), tone: "success" }]);
       const commits = pushed.filter((c) => !isMerge(c));
       const busy = verb === "push" || verb === "end" || outcome.events.length > 0;
       patchBattle((b) => ({
         git,
         combat,
-        fx: relief ?? b.fx,
+        fx: relief ?? timeFx[verb]?.() ?? b.fx,
         hintLevel: 0,
         statusTick: b.statusTick + (verb === "status" ? 1 : 0),
         phase: busy ? "resolving" : "player",
@@ -744,6 +808,7 @@ export const isFinalStage = (encounter: EncounterConfig) =>
 export const commandRules = (battle: Battle): CommandRules => ({
   chapter: battle.chapter,
   branchCost: branchCost(battle.combat.player),
+  freeStash: hasFreeStash(battle.combat.player),
 });
 
 export function totalStats(statsByStage: Record<string, BattleStats>): BattleStats {

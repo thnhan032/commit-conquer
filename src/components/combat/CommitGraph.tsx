@@ -1,7 +1,8 @@
 import { motion } from "framer-motion";
-import { GitGraph, GitMerge, Lock } from "lucide-react";
+import { GitGraph, GitMerge, Lock, Skull } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { strings } from "@/data/strings";
+import { CURSE_DAMAGE } from "@/engine/combatEngine";
 import { canBranch } from "@/engine/commandParser";
 import {
   type Commit,
@@ -13,6 +14,7 @@ import {
   unmergedCommits,
   unpushedCommits,
 } from "@/engine/gitSimulator";
+import { activeCurses } from "@/engine/timeTravel";
 import { type Battle, commandRules, useGameStore } from "@/store/gameStore";
 
 const t = strings.combat;
@@ -35,13 +37,19 @@ const COLORS = {
   clean: { fill: "#10b981", stroke: "#6ee7b7" },
   trash: { fill: "#52525b", stroke: "#a1a1aa" },
   poison: { fill: "#a21caf", stroke: "#f87171" },
+  curse: { fill: "#b91c1c", stroke: "#fbbf24" },
+  reverted: { fill: "#334155", stroke: "#64748b" },
 };
 /** Side lanes: cyan first, then purple. */
 const LANE_COLORS = ["#22d3ee", "#c084fc"];
 const laneColor = (lane: number) => LANE_COLORS[(lane - 1) % LANE_COLORS.length];
 
-const kindOf = (c: Commit): keyof typeof COLORS =>
-  c.isPoisoned ? "poison" : c.files.some((f) => f.status === "trash") ? "trash" : "clean";
+function kindOf(c: Commit): keyof typeof COLORS {
+  if (c.reverted) return "reverted";
+  if (c.curse) return "curse";
+  if (c.isPoisoned) return "poison";
+  return c.files.some((f) => f.status === "trash") ? "trash" : "clean";
+}
 const truncate = (s: string) => (s.length > 13 ? `${s.slice(0, 12)}…` : s);
 
 export function CommitGraph({ battle }: { battle: Battle }) {
@@ -68,6 +76,7 @@ export function CommitGraph({ battle }: { battle: Battle }) {
   };
 
   const unpushed = new Set(unpushedCommits(git).map((c) => c.id));
+  const curses = activeCurses(git).length;
   const unmerged = new Set(sideBranches(git).flatMap((b) => unmergedCommits(git, b).map((c) => c.id)));
 
   // A branch with no commit of its own at its tip gets a dashed stub into its lane.
@@ -94,6 +103,8 @@ export function CommitGraph({ battle }: { battle: Battle }) {
           <>
             <BranchChips git={git} locked={combat.lockedTurns > 0} busy={battle.phase !== "player"} />
             <span className="ml-auto flex gap-2">
+              {curses > 0 && <CurseTag label={t.curseTag(curses * CURSE_DAMAGE)} />}
+              {git.hexed && <CurseTag label={t.hexTag} />}
               {combat.lockedTurns > 0 && (
                 <span className="flex items-center gap-1 bg-red-950 px-1.5 text-red-300">
                   <Lock className="size-3" aria-hidden />
@@ -228,6 +239,13 @@ function BranchChips({ git, locked, busy }: { git: GitState; locked: boolean; bu
   );
 }
 
+const CurseTag = ({ label }: { label: string }) => (
+  <span role="status" className="flex items-center gap-1 border border-red-500 bg-red-950 px-1 font-normal leading-4 text-red-200">
+    <Skull className="size-3.5" aria-hidden />
+    {label}
+  </span>
+);
+
 const Legend = ({ color, label }: { color: string; label: string }) => (
   <span className="flex items-center gap-1">
     <span className="size-2 rounded-full" style={{ background: color }} />
@@ -295,6 +313,11 @@ function CommitNode({ commit, x, y, lane, unpushed, showId, showMessage }: Commi
           stroke={merge ? laneColor(1) : lane ? laneColor(lane) : color.stroke}
           strokeWidth={3}
         />
+        {kindOf(commit) === "curse" && (
+          <text y={5} textAnchor="middle" fontSize={15} fill="#fef2f2">
+            ☠
+          </text>
+        )}
       </motion.g>
       {showId && (
         <text y={-24} textAnchor="middle" fontSize={11} fill="#94a3b8">

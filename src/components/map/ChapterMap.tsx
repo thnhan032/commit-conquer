@@ -28,6 +28,12 @@ const POSITIONS: Record<string, { x: number; y: number }> = {
   "branch-camp": { x: 49, y: 44 },
   "deadlock-knight": { x: 69, y: 44 },
   "merge-hydra": { x: 90, y: 44 },
+  "time-wisp": { x: 9, y: 44 },
+  "glitch-phantom": { x: 28, y: 20 },
+  "regression-golem": { x: 28, y: 68 },
+  "time-forge": { x: 49, y: 44 },
+  "paradox-warden": { x: 69, y: 44 },
+  "chronos-bug": { x: 90, y: 44 },
 };
 
 function edgePath(from: string, to: string) {

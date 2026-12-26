@@ -1,13 +1,15 @@
 import { strings } from "@/data/strings";
-import { canBranch } from "@/engine/commandParser";
+import { canBranch, canTimeTravel } from "@/engine/commandParser";
 import { Button } from "./Button";
 import { Modal } from "./Modal";
 
 export function CheatsheetModal({ chapter, onClose }: { chapter: number; onClose: () => void }) {
   const t = strings.cheatsheet;
-  const branching = canBranch({ chapter, branchCost: 1 });
-  const rows = branching ? [...t.rows, ...t.branchRows] : t.rows;
-  const rules = branching ? [...t.rules, ...t.branchRules] : t.rules;
+  const unlocked = { chapter, branchCost: 1 };
+  const branching = canBranch(unlocked);
+  const timeTravel = canTimeTravel(unlocked);
+  const rows = [...t.rows, ...(branching ? t.branchRows : []), ...(timeTravel ? t.timeRows : [])];
+  const rules = [...t.rules, ...(branching ? t.branchRules : []), ...(timeTravel ? t.timeRules : [])];
   return (
     <Modal title={t.title} onClose={onClose} wide>
       <p className="mt-3 border border-slate-700 bg-slate-950 px-3 py-2 text-xs leading-5 text-sky-300">
@@ -31,6 +33,7 @@ export function CheatsheetModal({ chapter, onClose }: { chapter: number; onClose
       </ul>
       <p className="mt-2 border-l-2 border-slate-600 pl-3 text-xs leading-5 text-slate-400">{t.realGit}
         {branching && ` ${t.branchRealGit}`}
+        {timeTravel && ` ${t.timeRealGit}`}
       </p>
       <div className="mt-3 flex justify-end">
         <Button onClick={onClose}>{strings.common.close}</Button>

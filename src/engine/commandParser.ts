@@ -1,6 +1,6 @@
 import { fileStat } from "@/data/fileStats";
 import { strings } from "@/data/strings";
-import { MAX_SIDE_BRANCHES, RESTORE_ALL_COST, STAGING_CAP } from "./combatEngine";
+import { CURSE_DAMAGE, MAX_SIDE_BRANCHES, RESTORE_ALL_COST, REVERT_HEAL, STAGING_CAP } from "./combatEngine";
 import {
   type Commit,
   type GameFile,
@@ -10,6 +10,7 @@ import {
   dirtyFiles,
   isRestorable,
   isUseful,
+  localCommits,
   MAIN,
   mergeBranch,
   pushCommits,
@@ -21,6 +22,16 @@ import {
   unpushedCommits,
   unstageFiles,
 } from "./gitSimulator";
+import {
+  POP_BONUS,
+  activeCurses,
+  isCurseRef,
+  resetSoft,
+  revertCurse,
+  stashPop,
+  stashPush,
+  stashedFiles,
+} from "./timeTravel";
 
 export type LineTone =
   | "input"
@@ -44,14 +55,18 @@ export interface OutputLine {
 export type GitVerb = "status" | "add" | "commit" | "push" | "restore";
 /** Git verbs that only work from the branching chapter on. `checkout` is an alias of `switch`. */
 export type BranchVerb = "switch" | "merge";
+/** Chapter 3 commands. `pop` is `git stash pop`, `reset` is `git reset --soft`. */
+export type TimeVerb = "stash" | "pop" | "reset" | "revert";
 /**
  * `unstage` is `git restore --staged`. `resolve` and `end` are not Git at all: one picks
  * a side of a merge conflict, the other ends the player turn.
  */
-export type Verb = GitVerb | BranchVerb | "unstage" | "resolve" | "end";
+export type Verb = GitVerb | BranchVerb | TimeVerb | "unstage" | "resolve" | "end";
 const END_WORDS = ["end", "next"];
 export const GIT_VERBS: GitVerb[] = ["status", "add", "commit", "push", "restore"];
 const BRANCH_VERBS = ["switch", "merge"];
+const TIME_VERBS = ["stash", "reset", "revert"];
+const RESET_TARGETS = ["HEAD~1", "HEAD^"];
 const SIDES = ["ours", "theirs"] as const;
 export type Side = (typeof SIDES)[number];
 
@@ -60,12 +75,17 @@ export interface CommandRules {
   chapter: number;
   /** Energy price of `git switch -c`. */
   branchCost: number;
+  /** A relic makes `git stash` free. */
+  freeStash?: boolean;
 }
 
 export const DEFAULT_RULES: CommandRules = { chapter: 1, branchCost: 1 };
 /** First chapter with `git switch` and `git merge`. */
 export const BRANCHING_CHAPTER = 2;
 export const canBranch = ({ chapter }: CommandRules) => chapter >= BRANCHING_CHAPTER;
+/** First chapter with `git stash`, `git reset --soft` and `git revert`. */
+export const TIME_TRAVEL_CHAPTER = 3;
+export const canTimeTravel = ({ chapter }: CommandRules) => chapter >= TIME_TRAVEL_CHAPTER;
 
 export type CommandResult =
   | { ok: false; lines: OutputLine[] }
@@ -104,7 +124,7 @@ const FILE_TONE: Record<GameFile["status"], LineTone> = {
   poisoned: "poison",
 };
 const fileLine = (f: GameFile, atk?: number) =>
-  line(`  ${f.name.padEnd(16)} [${fileStat(f.status, atk)}]`, FILE_TONE[f.status]);
+  line(`  ${f.name.padEnd(16)} [${fileStat(f.status, atk, f.boost)}]`, FILE_TONE[f.status]);
 
 /** Shell-like split that keeps quoted text together. Null = unclosed quote. */
 export function tokenize(input: string): string[] | null {
@@ -163,12 +183,13 @@ function parseCommand(
       : { ok: true, verb: "end", git, cost: 0, lines: [line(t.ended)] };
   }
   const branching = canBranch(rules);
-  const help = t.missingVerbHint(rules.chapter, branching);
+  const timeTravel = canTimeTravel(rules);
+  const help = t.missingVerbHint(rules.chapter, branching, timeTravel);
   if (program === "resolve" && branching) return runResolve(git, [verb, ...args].filter(Boolean));
   if (program !== "git") return fail(t.notGit(program ?? ""), t.notGitHint);
   if (!verb) return fail(t.missingVerb, help);
   // Anything that moves a branch has to wait until the merge is finished.
-  if (git.merging && ["commit", "push", "switch", "checkout", "merge"].includes(verb)) {
+  if (git.merging && ["commit", "push", "switch", "checkout", "merge", ...TIME_VERBS].includes(verb)) {
     return fail(t.mergeUnfinished, t.resolveHint);
   }
   switch (verb) {
@@ -189,8 +210,86 @@ function parseCommand(
     case "merge":
       if (branching) return runMerge(git, args);
       break;
+    case "stash":
+      if (timeTravel) return runStash(git, args, rules);
+      break;
+    case "reset":
+      if (timeTravel) return runReset(git, args);
+      break;
+    case "revert":
+      if (timeTravel) return runRevert(git, args);
+      break;
   }
   return fail(t.unknownVerb(verb, rules.chapter), help);
+}
+
+/** `git stash` / `git stash pop`. */
+function runStash(git: GitState, args: string[], { freeStash }: CommandRules): CommandResult {
+  const action = args.join(" ");
+  if (action === "pop") {
+    const { git: next, files } = stashPop(git);
+    if (!files.length) return fail(t.popEmpty, t.popEmptyHint);
+    const lines = [line(t.popped(files.map((f) => f.name).join(", ")), "success")];
+    if (files.some((f) => f.boost)) lines.push(line(t.popBonus(POP_BONUS), "weapon"));
+    return { ok: true, verb: "pop", git: next, lines, cost: 1 };
+  }
+  if (action && action !== "push") return fail(t.stashUnknown(action), t.stashHint);
+  const { git: next, files } = stashPush(git);
+  if (!files.length) return fail(t.stashNothing, t.stashHint);
+  const lines = [line(t.stashed(files.map((f) => f.name).join(", ")), "success")];
+  if (next.workingDir.some(isRestorable) || next.stagingArea.length) {
+    lines.push(line(t.stashLeftovers, "hint"));
+  }
+  return { ok: true, verb: "stash", git: next, lines, cost: freeStash ? 0 : 1 };
+}
+
+/** `git reset --soft HEAD~1`, the only form of reset the game has. */
+function runReset(git: GitState, args: string[]): CommandResult {
+  if (args.includes("--hard")) return fail(t.resetHard, t.resetHint);
+  const targets = args.filter((a) => a !== "--soft");
+  if (targets.length === args.length || targets.length !== 1 || !RESET_TARGETS.includes(targets[0])) {
+    return fail(t.resetForm, t.resetHint);
+  }
+  const { git: next, commit, problem } = resetSoft(git);
+  if (!commit) {
+    if (problem.reason === "shared") return fail(t.resetShared(problem.branch), t.resetSharedHint);
+    const elsewhere = localCommits(git).findLast((c) => c.curse && c.branch !== git.HEAD);
+    return fail(
+      t.resetNothing,
+      elsewhere ? t.resetOtherBranchHint(elsewhere.branch) : t.resetNothingHint,
+    );
+  }
+  if (next.stagingArea.length > STAGING_CAP) return fail(t.resetNoRoom, t.resetNoRoomHint);
+  const lines = [
+    line(
+      commit.mergeParentId
+        ? t.resetMerge(commit.id)
+        : t.reset(commit.id, commit.files.map((f) => f.name).join(", ")),
+      "success",
+    ),
+  ];
+  if (commit.curse) lines.push(line(t.resetCurse, "success"));
+  if (commit.files.some((f) => f.status === "poisoned")) lines.push(line(t.stagedPoison, "poison"));
+  return { ok: true, verb: "reset", git: next, lines, cost: 1 };
+}
+
+/** `git revert HEAD`, or `git revert <id>` once local commits sit on top of the curse. */
+function runRevert(git: GitState, args: string[]): CommandResult {
+  const target = activeCurses(git).at(-1);
+  if (args.length !== 1) return fail(t.revertForm, t.revertHint(target?.id));
+  if (!target) return fail(t.revertNothing, t.revertNothingHint);
+  const [ref] = args;
+  if (!isCurseRef(git, ref)) {
+    return fail(ref === "HEAD" ? t.revertHeadIsLocal(target.id) : t.revertUnknown(ref), t.revertHint(target.id));
+  }
+  const { git: next, commit } = revertCurse(git);
+  return {
+    ok: true,
+    verb: "revert",
+    git: next,
+    cost: 1,
+    lines: [line(t.reverted(commit!.id, target.id), "success"), line(t.revertHeals(REVERT_HEAL), "heal")],
+  };
 }
 
 const BRANCH_NAME = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,11}$/;
@@ -300,6 +399,14 @@ function runStatus(git: GitState, atk?: number): CommandResult {
   }
   if (dirty.length) lines.push(line(t.unstagedHeader), ...dirty.map((f) => fileLine(f, atk)));
   if (!dirty.length && !git.stagingArea.length) lines.push(line(t.treeClean, "success"));
+  const vault = stashedFiles(git);
+  if (vault.length) lines.push(line(t.statusStash(vault.map((f) => f.name).join(", ")), "hint"));
+  const curses = activeCurses(git);
+  if (curses.length) {
+    lines.push(line(t.statusCurse(curses.length * CURSE_DAMAGE, curses.at(-1)!.id), "poison"));
+  }
+  if (localCommits(git).some((c) => c.curse)) lines.push(line(t.statusCursedCommit, "poison"));
+  if (git.hexed) lines.push(line(t.statusHexed, "poison"));
   const bad = dirty.filter(isRestorable);
   if (bad.length) lines.push(line(t.statusWarning(bad.length), "hint"));
   else if (dirty.length || git.stagingArea.length) {
@@ -374,7 +481,8 @@ function runCommit(git: GitState, args: string[]): CommandResult {
   const lines = [
     line(t.committed(commit.branch, commit.id, commit.message, commit.files.length), "success"),
   ];
-  if (commit.isPoisoned) lines.push(line(t.committedPoison, "poison"));
+  if (commit.curse) lines.push(line(t.committedCursed, "poison"));
+  else if (commit.isPoisoned) lines.push(line(t.committedPoison, "poison"));
   else if (commit.files.some((f) => f.status === "trash")) {
     lines.push(line(t.committedTrash, "trash"));
   }
@@ -480,6 +588,7 @@ export function completeInput(
   rules: CommandRules = DEFAULT_RULES,
 ): { input: string; candidates: string[] } {
   const branching = canBranch(rules);
+  const timeTravel = canTimeTravel(rules);
   const parts = input.trimStart().split(/\s+/);
   const last = parts[parts.length - 1];
   let pool: string[] = [];
@@ -487,7 +596,11 @@ export function completeInput(
   if (parts.length === 1) pool = git.merging ? ["git", "end", "resolve"] : ["git", "end"];
   else if (parts[0] === "resolve" && git.merging && parts.length === 2) pool = [...SIDES];
   else if (parts[0] !== "git") return { input, candidates: [] };
-  else if (parts.length === 2) pool = branching ? [...GIT_VERBS, ...BRANCH_VERBS] : GIT_VERBS;
+  else if (parts.length === 2) {
+    pool = [...GIT_VERBS, ...(branching ? BRANCH_VERBS : []), ...(timeTravel ? TIME_VERBS : [])];
+  } else if (timeTravel && parts[1] === "stash") pool = parts.length === 3 ? ["pop"] : [];
+  else if (timeTravel && parts[1] === "reset") pool = last.startsWith("-") ? ["--soft"] : ["HEAD~1"];
+  else if (timeTravel && parts[1] === "revert") pool = ["HEAD"];
   else if (branching && ["switch", "checkout", "merge"].includes(parts[1]) && parts.length === 3) {
     pool = Object.keys(git.branches).filter((b) => b !== git.HEAD);
   }

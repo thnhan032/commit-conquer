@@ -14,6 +14,8 @@ export interface GameFile {
   status: FileStatus;
   /** What `git restore` turns this file back into. Undefined = the file disappears. */
   restoresTo?: "clean" | UsefulStatus;
+  /** Extra attack until the turn ends, earned by `git stash pop`. */
+  boost?: number;
 }
 
 /** A file as described by encounter config, before it enters the repo. */
@@ -31,6 +33,12 @@ export interface Commit {
   mergeParentId?: string;
   /** Brought into main by a merge, so it strikes with the Merge Burst. */
   burst?: boolean;
+  /** Put there by an enemy: on a local commit, or forced onto origin/main. */
+  curse?: "local" | "remote";
+  /** A remote curse that `git revert` has undone. */
+  reverted?: boolean;
+  /** The counter-commit of `git revert`. */
+  revert?: boolean;
 }
 
 export interface GitState {
@@ -50,12 +58,16 @@ export interface GitState {
   remoteHead: string;
   /** Monotonic counter behind deterministic ids. */
   seq: number;
+  /** The Stash Vault, latest entry last. */
+  stash?: GameFile[][];
+  /** A curse that is waiting for the next commit. */
+  hexed?: boolean;
 }
 
 export const MAIN = "main";
 
 /** Deterministic 7-char hex id (FNV-1a), so replays always look the same. */
-function shortHash(input: string): string {
+export function shortHash(input: string): string {
   let hash = 0x811c9dc5;
   for (let i = 0; i < input.length; i++) {
     hash ^= input.charCodeAt(i);
@@ -96,15 +108,15 @@ export const isUseful = (file: GameFile) =>
 export const isRestorable = (file: GameFile) =>
   file.status === "poisoned" || file.status === "trash";
 
-/** Nothing but useful files: no trash, no poison. */
-export const isCleanCommit = (commit: Commit) => commit.files.every(isUseful);
+/** Not cursed, and nothing but useful files: no trash, no poison. */
+export const isCleanCommit = (commit: Commit) => !commit.isPoisoned && commit.files.every(isUseful);
 
 export const dirtyFiles = (git: GitState) => git.workingDir.filter(isDirty);
 export const headCommitId = (git: GitState) => git.branches[git.HEAD];
 export const isMerge = (commit: Commit) => commit.mergeParentId !== undefined;
 
 /** Every commit id reachable from `from`, including it. */
-function history(git: GitState, from: string): Set<string> {
+export function history(git: GitState, from: string): Set<string> {
   const byId = new Map(git.commits.map((c) => [c.id, c]));
   const seen = new Set<string>();
   const queue = [from];
@@ -129,6 +141,12 @@ function commitsBetween(git: GitState, base: string, tip: string): Commit[] {
 /** Commits on main that origin/main does not have yet, oldest first. */
 export const unpushedCommits = (git: GitState): Commit[] =>
   commitsBetween(git, git.remoteHead, git.branches[MAIN]);
+
+/** Commits origin/main does not have, on any branch, oldest first. */
+export function localCommits(git: GitState): Commit[] {
+  const pushed = history(git, git.remoteHead);
+  return git.commits.filter((c) => !pushed.has(c.id));
+}
 
 /** Commits on `branch` that main does not have yet, oldest first. */
 export const unmergedCommits = (git: GitState, branch: string): Commit[] =>
@@ -180,7 +198,7 @@ export function mergeBranch(
 }
 
 /** `bug.ts` -> `bug-2.ts` when another uncommitted change already uses the name. */
-function uniqueName(name: string, taken: Set<string>): string {
+export function uniqueName(name: string, taken: Set<string>): string {
   if (!taken.has(name)) return name;
   const dot = name.lastIndexOf(".");
   const stem = dot > 0 ? name.slice(0, dot) : name;
@@ -199,7 +217,8 @@ export function injectFiles(
   const added: GameFile[] = [];
   for (const spec of specs) {
     const taken = new Set(
-      [...workingDir.filter(isDirty), ...git.stagingArea].map((f) => f.name),
+      // Stashed names stay reserved, so `git stash pop` never collides.
+      [...workingDir.filter(isDirty), ...git.stagingArea, ...(git.stash ?? []).flat()].map((f) => f.name),
     );
     const name = uniqueName(spec.name, taken);
     const wasTracked = workingDir.some((f) => f.name === name);
@@ -267,7 +286,8 @@ export function commitStaged(
     message,
     parentId,
     files: git.stagingArea,
-    isPoisoned: git.stagingArea.some((f) => f.status === "poisoned"),
+    isPoisoned: git.hexed === true || git.stagingArea.some((f) => f.status === "poisoned"),
+    ...(git.hexed && { curse: "local" as const }),
     branch: git.HEAD,
   };
   // Once committed, a file is tracked and has no pending change.
@@ -280,6 +300,7 @@ export function commitStaged(
     git: {
       ...git,
       seq,
+      hexed: false,
       workingDir: [
         ...git.workingDir.filter((f) => isDirty(f) || !committed.has(f.name)),
         ...tracked,
