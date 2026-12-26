@@ -143,7 +143,172 @@ const GOLEM: PixelArt = {
   ],
 };
 
+/** A sapling with a forked crown. */
+const BRANCHLING: PixelArt = {
+  palette: { k: "#0f172a", g: "#4ade80", d: "#15803d", b: "#8b5a2b", w: "#f1f5f9", c: "#22d3ee" },
+  rows: [
+    "..kk........kk..",
+    ".kggk......kcck.",
+    ".kgdk......kcdk.",
+    "..kbk......kbk..",
+    "...kbk....kbk...",
+    "....kbk..kbk....",
+    ".....kbkkbk.....",
+    "....kbbbbbbk....",
+    "...kbbbbbbbbk...",
+    "...kbwkbbwkbk...",
+    "...kbkkbbkkbk...",
+    "...kbbbbbbbbk...",
+    "...kbbkkkkbbk...",
+    "....kbbbbbbk....",
+    "...kbk.kk.kbk...",
+    "..kkk..kk..kkk..",
+  ],
+};
+
+/** Two heads on one armored body. */
+const TWIN_HYDRA: PixelArt = {
+  palette: { k: "#0f172a", g: "#2dd4bf", d: "#0f766e", l: "#99f6e4", r: "#e0565b", y: "#fbbf24" },
+  rows: [
+    ".kkkk......kkkk.",
+    "kglggk....kgglgk",
+    "kgygggk..kgggygk",
+    "kggggrk..krggggk",
+    ".kkkggk..kggkkk.",
+    "...kggk..kggk...",
+    "...kggk..kggk...",
+    "....kggkkggk....",
+    "....kggggggk....",
+    "...kggllllggk...",
+    "..kggldllldggk..",
+    "..kggllllllggk..",
+    "..kdggdllddggk..",
+    "..kdddggggdddk..",
+    "...kddk..kddk...",
+    "..kkkk....kkkk..",
+  ],
+};
+
+/** Half one color, half the other: a diff with horns. */
+const CONFLICT_IMP: PixelArt = {
+  palette: { k: "#0f172a", p: "#c084fc", c: "#22d3ee", d: "#7e22ce", w: "#f1f5f9", y: "#fbbf24" },
+  rows: [
+    "..k..........k..",
+    "..kk........kk..",
+    "..kyk......kyk..",
+    "..kppkkkkkkcck..",
+    "...kpppppccck...",
+    "..kppppppcccck..",
+    "..kpwkppccwkck..",
+    "..kpkkppcckkck..",
+    "..kppppppcccck..",
+    "...kpkwkwkwkk...",
+    "....kpppccck....",
+    ".kk.kppyycck.kk.",
+    "kppkkpyyyyckkcck",
+    "kpk.kppyycck.kck",
+    "....kdk..kdk....",
+    "...kkk....kkk...",
+  ],
+};
+
+/** Three heads whose necks merge into one trunk. */
+const MERGE_HYDRA: PixelArt = {
+  palette: { k: "#0f172a", g: "#8b6bb1", c: "#22d3ee", p: "#c084fc", d: "#5d4482", y: "#fbbf24", r: "#e0565b" },
+  rows: [
+    "......kkkk......",
+    ".....kggggk.....",
+    ".kkk.kygygk.kkk.",
+    "kccckkggggkkpppk",
+    "kycckkrrrrkkppyk",
+    "kccck.kggk.kpppk",
+    ".krck.kggk.kprk.",
+    "..kcck.kgkkppk..",
+    "...kccckggpppk..",
+    "....kccgggppk...",
+    "...kggggggggdk..",
+    "..kggyggggyggdk.",
+    "..kgggggggggddk.",
+    "..kdggddddggddk.",
+    "...kddk..kddkk..",
+    "..kkkk....kkkk..",
+  ],
+};
+
+const HEADPHONES: PixelArt = {
+  palette: { k: "#0f172a", b: "#64748b", c: "#38bdf8", w: "#e2e8f0" },
+  rows: [
+    "................",
+    ".....kkkkkk.....",
+    "...kkbbbbbbkk...",
+    "..kbbkkkkkkbbk..",
+    "..kbk......kbk..",
+    ".kbk........kbk.",
+    ".kbk........kbk.",
+    "kkkk........kkkk",
+    "kcwk........kwck",
+    "kcck........kcck",
+    "kcck........kcck",
+    "kcck........kcck",
+    "kkkk........kkkk",
+    "................",
+    "................",
+    "................",
+  ],
+};
+
+const MONITOR: PixelArt = {
+  palette: { k: "#0f172a", b: "#64748b", s: "#1e293b", g: "#6ee7b7", c: "#22d3ee" },
+  rows: [
+    "................",
+    "kkkkkkkkkkkkkkkk",
+    "kbbbbbbbbbbbbbbk",
+    "kbssssssssssssbk",
+    "kbsgggssssssssbk",
+    "kbssssssssssssbk",
+    "kbsscccccsssssbk",
+    "kbssssssssssssbk",
+    "kbsgggggsssssbbk",
+    "kbssssssssssssbk",
+    "kbbbbbbbbbbbbbbk",
+    "kkkkkkkkkkkkkkkk",
+    "......kbbk......",
+    ".....kbbbbk.....",
+    "...kkkkkkkkkk...",
+    "................",
+  ],
+};
+
+const BACKUP_BRANCH: PixelArt = {
+  palette: { k: "#0f172a", c: "#22d3ee", g: "#6ee7b7", w: "#f1f5f9" },
+  rows: [
+    "................",
+    "....kkk.........",
+    "...kgwgk........",
+    "...kgggk...kkk..",
+    "....kgk...kcwck.",
+    "....kgk...kccck.",
+    "....kgk....kck..",
+    "....kgk...kck...",
+    "....kgkkkkck....",
+    "....kgccccck....",
+    "....kgkkkkk.....",
+    "....kgk.........",
+    "...kgggk........",
+    "...kgwgk........",
+    "....kkk.........",
+    "................",
+  ],
+};
+
 export const PIXEL_ART: Record<string, PixelArt> = {
+  "mob-branchling": BRANCHLING,
+  "side-twin-hydra": TWIN_HYDRA,
+  "side-conflict-imp": CONFLICT_IMP,
+  "boss-merge-hydra": MERGE_HYDRA,
+  "relic-headphones": HEADPHONES,
+  "relic-monitor": MONITOR,
+  "relic-branch": BACKUP_BRANCH,
   "mob-mimic": MIMIC,
   "elite-golem": GOLEM,
   "hero-idle": HERO,

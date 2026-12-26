@@ -1,82 +1,230 @@
 import { motion } from "framer-motion";
-import { GitGraph } from "lucide-react";
+import { GitGraph, GitMerge, Lock } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { strings } from "@/data/strings";
-import { type Commit, type GitState, headCommitId, unpushedCommits } from "@/engine/gitSimulator";
+import { canBranch } from "@/engine/commandParser";
+import {
+  type Commit,
+  type GitState,
+  MAIN,
+  headCommitId,
+  isMerge,
+  sideBranches,
+  unmergedCommits,
+  unpushedCommits,
+} from "@/engine/gitSimulator";
+import { type Battle, commandRules, useGameStore } from "@/store/gameStore";
 
 const t = strings.combat;
 
 const GAP = 104;
 const START_X = 64;
-const Y = 98;
-const HEIGHT = 186;
 const RADIUS = 15;
+/** With only main, the refs sit above and below it. */
+const FLAT = { main: 98, head: 26, origin: 166, height: 186 };
+/**
+ * With side branches, both of main's refs move above it to leave room for the lanes below.
+ * Commit hashes and a tip's message are left out so that two lanes fit a short screen.
+ */
+const BRANCHED = { main: 76, head: 11, origin: 39 };
+const LANE_GAP = 52;
+/** Below the last lane: its branch label. */
+const LANE_FOOT = 48;
 
 const COLORS = {
   clean: { fill: "#10b981", stroke: "#6ee7b7" },
   trash: { fill: "#52525b", stroke: "#a1a1aa" },
   poison: { fill: "#a21caf", stroke: "#f87171" },
 };
+/** Side lanes: cyan first, then purple. */
+const LANE_COLORS = ["#22d3ee", "#c084fc"];
+const laneColor = (lane: number) => LANE_COLORS[(lane - 1) % LANE_COLORS.length];
+
 const kindOf = (c: Commit): keyof typeof COLORS =>
   c.isPoisoned ? "poison" : c.files.some((f) => f.status === "trash") ? "trash" : "clean";
 const truncate = (s: string) => (s.length > 13 ? `${s.slice(0, 12)}…` : s);
 
-export function CommitGraph({ git }: { git: GitState }) {
+export function CommitGraph({ battle }: { battle: Battle }) {
+  const { git, combat } = battle;
+  const branching = canBranch(commandRules(battle));
   const scroller = useRef<HTMLDivElement>(null);
   const count = git.commits.length;
+  const lanes = [MAIN, ...sideBranches(git)];
+  const headLane = lanes.indexOf(git.HEAD);
+  const flat = lanes.length === 1;
+  const mainY = flat ? FLAT.main : BRANCHED.main;
+  const yOf = (lane: number) => mainY + lane * LANE_GAP;
+  // Follow the newest commit and, when the lanes do not all fit, the one HEAD is on.
+  const headY = yOf(headLane);
   useEffect(() => {
-    scroller.current?.scrollTo({ left: scroller.current.scrollWidth, behavior: "smooth" });
-  }, [count]);
+    const el = scroller.current;
+    el?.scrollTo({ left: el.scrollWidth, top: headY - el.clientHeight / 2, behavior: "smooth" });
+  }, [count, headY]);
+  const byId = new Map(git.commits.map((c, index) => [c.id, { commit: c, index }]));
+  const laneOf = (c: Commit) => Math.max(0, lanes.indexOf(c.branch));
+  const point = (id: string) => {
+    const { commit, index } = byId.get(id)!;
+    return { x: START_X + index * GAP, y: yOf(laneOf(commit)), lane: laneOf(commit) };
+  };
 
-  const xOf = (id: string) => START_X + git.commits.findIndex((c) => c.id === id) * GAP;
   const unpushed = new Set(unpushedCommits(git).map((c) => c.id));
+  const unmerged = new Set(sideBranches(git).flatMap((b) => unmergedCommits(git, b).map((c) => c.id)));
+
+  // A branch with no commit of its own at its tip gets a dashed stub into its lane.
+  const tips = sideBranches(git).map((name) => {
+    const lane = lanes.indexOf(name);
+    const from = point(git.branches[name]);
+    const stub = from.lane !== lane;
+    return { name, lane, from, stub, x: stub ? from.x + GAP / 2 : from.x, y: yOf(lane) };
+  });
+
+  const width = START_X * 2 + (count - 1) * GAP + (tips.some((tip) => tip.stub) ? GAP / 2 : 0);
+  const height = flat ? FLAT.height : yOf(lanes.length - 1) + LANE_FOOT;
+  const refs = flat ? FLAT : BRANCHED;
 
   return (
     <section aria-label={t.graph} className="flex min-h-0 min-w-0 flex-col">
-      <h2 className="flex h-8 shrink-0 items-center gap-1.5 border-b border-slate-800 px-3 text-xs font-bold text-slate-200">
+      <h2 className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap border-b border-slate-800 px-3 text-xs font-bold text-slate-200">
         <GitGraph className="size-4 text-emerald-300" aria-hidden />
         {t.graph}
         <span className={`font-normal ${unpushed.size ? "text-amber-300" : "text-slate-500"}`}>
           {t.unpushed(unpushed.size)}
         </span>
-        <span className="ml-auto flex gap-3 font-normal text-slate-400">
-          <Legend color={COLORS.clean.fill} label={t.legendClean} />
-          <Legend color={COLORS.trash.fill} label={t.legendTrash} />
-          <Legend color={COLORS.poison.fill} label={t.legendPoison} />
-        </span>
+        {branching ? (
+          <>
+            <BranchChips git={git} locked={combat.lockedTurns > 0} busy={battle.phase !== "player"} />
+            <span className="ml-auto flex gap-2">
+              {combat.lockedTurns > 0 && (
+                <span className="flex items-center gap-1 bg-red-950 px-1.5 text-red-300">
+                  <Lock className="size-3" aria-hidden />
+                  {t.mainLocked(combat.lockedTurns)}
+                </span>
+              )}
+              {git.conflict && (
+                <span className="flex items-center gap-1 bg-amber-950 px-1.5 text-amber-300">
+                  <GitMerge className="size-3" aria-hidden />
+                  {t.mainChanged(git.conflict)}
+                </span>
+              )}
+            </span>
+          </>
+        ) : (
+          <span className="ml-auto flex gap-3 font-normal text-slate-400">
+            <Legend color={COLORS.clean.fill} label={t.legendClean} />
+            <Legend color={COLORS.trash.fill} label={t.legendTrash} />
+            <Legend color={COLORS.poison.fill} label={t.legendPoison} />
+          </span>
+        )}
       </h2>
-      <div ref={scroller} className="flex min-h-0 flex-1 items-center overflow-auto bg-slate-950">
+      <div ref={scroller} className="flex min-h-0 flex-1 overflow-auto bg-slate-950">
+        {/* `my-auto` centers the graph and, unlike `items-center`, keeps its top reachable. */}
         <svg
-          width={START_X * 2 + (count - 1) * GAP}
-          height={HEIGHT}
-          className="shrink-0 font-mono"
+          width={width}
+          height={height}
+          className="my-auto shrink-0 font-mono"
           role="img"
           aria-label={git.commits.map((c) => c.message).join(" → ")}
         >
-          {git.commits.map((c) =>
-            c.parentId ? (
-              <motion.line
-                key={c.id}
-                x1={xOf(c.parentId) + RADIUS}
-                x2={xOf(c.id) - RADIUS}
-                y1={Y}
-                y2={Y}
-                strokeWidth={3}
-                stroke={COLORS[kindOf(c)].fill}
-                initial={{ pathLength: 0 }}
-                animate={{ pathLength: 1 }}
-                transition={{ duration: 0.3 }}
-              />
-            ) : null,
+          {git.commits.flatMap((c) =>
+            [c.parentId, c.mergeParentId].map((parentId) => {
+              if (!parentId) return null;
+              const a = point(parentId);
+              const b = point(c.id);
+              const lane = Math.max(a.lane, b.lane);
+              return (
+                <Edge
+                  key={`${parentId}-${c.id}`}
+                  from={a}
+                  to={b}
+                  color={lane ? laneColor(lane) : COLORS[kindOf(c)].fill}
+                />
+              );
+            }),
           )}
-          {git.commits.map((c) => (
-            <CommitNode key={c.id} commit={c} x={xOf(c.id)} unpushed={unpushed.has(c.id)} />
+          {tips
+            .filter((tip) => tip.stub)
+            .map((tip) => (
+              <g key={tip.name} stroke={laneColor(tip.lane)} fill="none" strokeWidth={2}>
+                <path d={curve(tip.from, tip)} strokeDasharray="5 4" />
+                <circle cx={tip.x} cy={tip.y} r={7} fill="#020617" />
+              </g>
+            ))}
+          {git.commits.map((c) => {
+            const { x, y, lane } = point(c.id);
+            return (
+              <CommitNode
+                key={c.id}
+                commit={c}
+                x={x}
+                y={y}
+                lane={lane}
+                unpushed={unpushed.has(c.id) || unmerged.has(c.id)}
+                showId={flat}
+                // A side branch's label takes the place of its tip's message.
+                showMessage={!lane || git.branches[c.branch] !== c.id}
+              />
+            );
+          })}
+          <RefLabel
+            x={point(git.branches[MAIN]).x}
+            y={refs.head}
+            text={git.HEAD === MAIN ? "HEAD → main" : "main"}
+            color={git.HEAD === MAIN ? "#fbbf24" : "#6ee7b7"}
+            side="above"
+          />
+          <RefLabel
+            x={point(git.remoteHead).x}
+            y={refs.origin}
+            text="origin/main"
+            color="#38bdf8"
+            side={flat ? "below" : "above"}
+          />
+          {tips.map((tip) => (
+            <RefLabel
+              key={tip.name}
+              x={tip.x}
+              // A stub's circle is smaller than a commit, so its label sits closer.
+              y={tip.y + (tip.stub ? 30 : 36)}
+              text={git.HEAD === tip.name ? `HEAD → ${tip.name}` : tip.name}
+              color={headCommitId(git) && git.HEAD === tip.name ? "#fbbf24" : laneColor(tip.lane)}
+              side="below"
+            />
           ))}
-          <RefLabel x={xOf(headCommitId(git))} y={26} text="HEAD → main" color="#fbbf24" side="above" />
-          <RefLabel x={xOf(git.remoteHead)} y={166} text="origin/main" color="#38bdf8" side="below" />
         </svg>
       </div>
     </section>
+  );
+}
+
+/** The branches of the repo. In card mode, clicking one runs the free `git switch`. */
+function BranchChips({ git, locked, busy }: { git: GitState; locked: boolean; busy: boolean }) {
+  const clickable = useGameStore((s) => s.controlMode === "cards");
+  const runCommand = useGameStore((s) => s.runCommand);
+  return (
+    <span className="ml-1 flex gap-1">
+      {[MAIN, ...sideBranches(git)].map((name, lane) => {
+        const current = git.HEAD === name;
+        return (
+          <button
+            key={name}
+            type="button"
+            disabled={!clickable || current || busy}
+            aria-pressed={current}
+            title={current ? t.currentBranch(name) : t.switchTo(name)}
+            onClick={() => void runCommand(`git switch ${name}`)}
+            style={{ borderColor: lane ? laneColor(lane) : COLORS.clean.fill }}
+            className={`flex items-center gap-1 border px-1.5 leading-4 ${
+              current
+                ? "bg-amber-400 text-slate-950"
+                : "text-slate-200 enabled:hover:bg-slate-700"
+            }`}
+          >
+            {name === MAIN && locked && <Lock className="size-3" aria-hidden />}
+            {name}
+          </button>
+        );
+      })}
+    </span>
   );
 }
 
@@ -87,10 +235,47 @@ const Legend = ({ color, label }: { color: string; label: string }) => (
   </span>
 );
 
-function CommitNode({ commit, x, unpushed }: { commit: Commit; x: number; unpushed: boolean }) {
-  const color = COLORS[kindOf(commit)];
+interface Point {
+  x: number;
+  y: number;
+}
+
+/** Straight within a lane, an S-bend between lanes. */
+const curve = (a: Point, b: Point) => {
+  const mid = (a.x + b.x) / 2;
+  return `M${a.x} ${a.y} C ${mid} ${a.y}, ${mid} ${b.y}, ${b.x} ${b.y}`;
+};
+
+function Edge({ from, to, color }: { from: Point; to: Point; color: string }) {
   return (
-    <g transform={`translate(${x} ${Y})`}>
+    <motion.path
+      // Lines stop at the circles, which also cover the ends of the bends.
+      d={curve({ x: from.x + RADIUS, y: from.y }, { x: to.x - RADIUS, y: to.y })}
+      fill="none"
+      strokeWidth={3}
+      stroke={color}
+      initial={{ pathLength: 0 }}
+      animate={{ pathLength: 1 }}
+      transition={{ duration: 0.3 }}
+    />
+  );
+}
+
+interface CommitNodeProps {
+  commit: Commit;
+  x: number;
+  y: number;
+  lane: number;
+  unpushed: boolean;
+  showId: boolean;
+  showMessage: boolean;
+}
+
+function CommitNode({ commit, x, y, lane, unpushed, showId, showMessage }: CommitNodeProps) {
+  const color = COLORS[kindOf(commit)];
+  const merge = isMerge(commit);
+  return (
+    <motion.g initial={false} animate={{ x, y }}>
       <title>{[commit.message, ...commit.files.map((f) => f.name)].join("\n")}</title>
       <motion.g
         initial={{ scale: 0 }}
@@ -100,15 +285,28 @@ function CommitNode({ commit, x, unpushed }: { commit: Commit; x: number; unpush
         {unpushed && (
           <circle r={RADIUS + 6} fill="none" stroke="#fbbf24" strokeWidth={1.5} strokeDasharray="4 4" />
         )}
-        <circle r={RADIUS} fill={color.fill} stroke={color.stroke} strokeWidth={3} />
+        {/* A merged commit that has not struck yet glows violet: it carries the burst. */}
+        {unpushed && commit.burst && (
+          <circle r={RADIUS + 2} fill="none" stroke="#e879f9" strokeWidth={3} />
+        )}
+        <circle
+          r={merge ? RADIUS - 4 : RADIUS}
+          fill={merge ? "#020617" : color.fill}
+          stroke={merge ? laneColor(1) : lane ? laneColor(lane) : color.stroke}
+          strokeWidth={3}
+        />
       </motion.g>
-      <text y={-28} textAnchor="middle" fontSize={11} fill="#94a3b8">
-        {commit.id}
-      </text>
-      <text y={38} textAnchor="middle" fontSize={11} fill="#e2e8f0">
-        {truncate(commit.message)}
-      </text>
-    </g>
+      {showId && (
+        <text y={-24} textAnchor="middle" fontSize={11} fill="#94a3b8">
+          {commit.id}
+        </text>
+      )}
+      {showMessage && (
+        <text y={32} textAnchor="middle" fontSize={11} fill="#e2e8f0">
+          {truncate(commit.message)}
+        </text>
+      )}
+    </motion.g>
   );
 }
 

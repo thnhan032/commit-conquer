@@ -25,6 +25,12 @@ export interface Commit {
   parentId: string | null;
   files: GameFile[];
   isPoisoned: boolean;
+  /** Branch it was written on. The graph draws each branch in its own lane. */
+  branch: string;
+  /** Second parent, which only a merge commit has. */
+  mergeParentId?: string;
+  /** Brought into main by a merge, so it strikes with the Merge Burst. */
+  burst?: boolean;
 }
 
 export interface GitState {
@@ -32,13 +38,21 @@ export interface GitState {
   workingDir: GameFile[];
   stagingArea: GameFile[];
   commits: Commit[];
-  branches: { main: string };
-  HEAD: "main";
+  /** Branch name to the id of its last commit. `main` always exists. */
+  branches: Record<string, string>;
+  /** Name of the branch checked out. */
+  HEAD: string;
+  /** File the enemy changed on main. The next merge stops on it. */
+  conflict: string | null;
+  /** Branch whose merge is waiting for the conflict to be resolved. */
+  merging: string | null;
   /** Commit id that origin/main points to. */
   remoteHead: string;
   /** Monotonic counter behind deterministic ids. */
   seq: number;
 }
+
+export const MAIN = "main";
 
 /** Deterministic 7-char hex id (FNV-1a), so replays always look the same. */
 function shortHash(input: string): string {
@@ -50,20 +64,23 @@ function shortHash(input: string): string {
   return (hash >>> 0).toString(16).padStart(8, "0").slice(0, 7);
 }
 
-export function createGitState(files: FileSpec[] = []): GitState {
+export function createGitState(files: FileSpec[] = [], branches: string[] = []): GitState {
   const root: Commit = {
     id: shortHash("root"),
     message: "init",
     parentId: null,
     files: [],
     isPoisoned: false,
+    branch: MAIN,
   };
   const base: GitState = {
     workingDir: [],
     stagingArea: [],
     commits: [root],
-    branches: { main: root.id },
-    HEAD: "main",
+    branches: Object.fromEntries([MAIN, ...branches].map((name) => [name, root.id])),
+    HEAD: MAIN,
+    conflict: null,
+    merging: null,
     remoteHead: root.id,
     seq: 0,
   };
@@ -84,19 +101,82 @@ export const isCleanCommit = (commit: Commit) => commit.files.every(isUseful);
 
 export const dirtyFiles = (git: GitState) => git.workingDir.filter(isDirty);
 export const headCommitId = (git: GitState) => git.branches[git.HEAD];
+export const isMerge = (commit: Commit) => commit.mergeParentId !== undefined;
 
-/** Local commits missing from origin/main, oldest first. */
-export function unpushedCommits(git: GitState): Commit[] {
+/** Every commit id reachable from `from`, including it. */
+function history(git: GitState, from: string): Set<string> {
   const byId = new Map(git.commits.map((c) => [c.id, c]));
-  const result: Commit[] = [];
-  let cursor: string | null = headCommitId(git);
-  while (cursor && cursor !== git.remoteHead) {
-    const commit = byId.get(cursor);
-    if (!commit) break;
-    result.unshift(commit);
-    cursor = commit.parentId;
+  const seen = new Set<string>();
+  const queue = [from];
+  while (queue.length) {
+    const commit = byId.get(queue.pop()!);
+    if (!commit || seen.has(commit.id)) continue;
+    seen.add(commit.id);
+    if (commit.parentId) queue.push(commit.parentId);
+    if (commit.mergeParentId) queue.push(commit.mergeParentId);
   }
-  return result;
+  return seen;
+}
+
+/** Commits reachable from `tip` but not from `base`, oldest first. */
+function commitsBetween(git: GitState, base: string, tip: string): Commit[] {
+  const known = history(git, base);
+  const wanted = history(git, tip);
+  // `commits` is in the order they were written, so parents come before children.
+  return git.commits.filter((c) => wanted.has(c.id) && !known.has(c.id));
+}
+
+/** Commits on main that origin/main does not have yet, oldest first. */
+export const unpushedCommits = (git: GitState): Commit[] =>
+  commitsBetween(git, git.remoteHead, git.branches[MAIN]);
+
+/** Commits on `branch` that main does not have yet, oldest first. */
+export const unmergedCommits = (git: GitState, branch: string): Commit[] =>
+  commitsBetween(git, git.branches[MAIN], git.branches[branch]);
+
+export const sideBranches = (git: GitState) => Object.keys(git.branches).filter((b) => b !== MAIN);
+
+/** `git switch -c`: a new branch at the current commit, checked out. */
+export function createBranch(git: GitState, name: string): GitState {
+  return { ...git, branches: { ...git.branches, [name]: headCommitId(git) }, HEAD: name };
+}
+
+export const switchBranch = (git: GitState, name: string): GitState => ({ ...git, HEAD: name });
+
+/**
+ * Merge `branch` into main with a merge commit, as `git merge --no-ff` would.
+ * With `burst` the commits it brings in carry the Merge Burst.
+ */
+export function mergeBranch(
+  git: GitState,
+  branch: string,
+  { burst }: { burst: boolean },
+): { git: GitState; commit: Commit; merged: Commit[] } {
+  const seq = git.seq + 1;
+  const parentId = git.branches[MAIN];
+  const merged = unmergedCommits(git, branch);
+  const ids = new Set(merged.map((c) => c.id));
+  const commit: Commit = {
+    id: shortHash(`${seq}:${parentId}:merge:${branch}`),
+    message: `merge ${branch}`,
+    parentId,
+    mergeParentId: git.branches[branch],
+    files: [],
+    isPoisoned: false,
+    branch: MAIN,
+  };
+  return {
+    commit,
+    merged,
+    git: {
+      ...git,
+      seq,
+      commits: [...git.commits.map((c) => (ids.has(c.id) ? { ...c, burst } : c)), commit],
+      branches: { ...git.branches, [MAIN]: commit.id },
+      conflict: null,
+      merging: null,
+    },
+  };
 }
 
 /** `bug.ts` -> `bug-2.ts` when another uncommitted change already uses the name. */
@@ -188,6 +268,7 @@ export function commitStaged(
     parentId,
     files: git.stagingArea,
     isPoisoned: git.stagingArea.some((f) => f.status === "poisoned"),
+    branch: git.HEAD,
   };
   // Once committed, a file is tracked and has no pending change.
   const committed = new Set(git.stagingArea.map((f) => f.name));
@@ -205,7 +286,7 @@ export function commitStaged(
       ],
       stagingArea: [],
       commits: [...git.commits, commit],
-      branches: { ...git.branches, main: commit.id },
+      branches: { ...git.branches, [git.HEAD]: commit.id },
     },
   };
 }
@@ -247,6 +328,6 @@ export function spreadPoison(git: GitState): { git: GitState; infected?: GameFil
 export function pushCommits(git: GitState): { git: GitState; pushed: Commit[] } {
   return {
     pushed: unpushedCommits(git),
-    git: { ...git, remoteHead: headCommitId(git) },
+    git: { ...git, remoteHead: git.branches[MAIN] },
   };
 }

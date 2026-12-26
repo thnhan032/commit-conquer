@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { Bug, Shield, Swords, Trash2, Zap } from "lucide-react";
+import { Bug, GitMerge, Lock, Shield, Swords, Trash2, Zap } from "lucide-react";
 import { Fighter, useTimedPose } from "@/components/combat/Fighter";
 import { HpBar } from "@/components/ui/HpBar";
 import { Sprite } from "@/components/ui/Sprite";
@@ -77,7 +77,10 @@ export function BattleStage({ battle }: { battle: Battle }) {
                 <div className="min-w-0 flex-1">
                   <HpBar hp={enemy.hp} maxHp={encounter.enemy.maxHp} />
                 </div>
-                <BlockBadge block={combat.enemyBlock} title={t.enemyBlock} />
+                <BlockBadge
+                  block={combat.enemyBlock}
+                  title={enemy.burstOnly ? t.burstArmor : t.enemyBlock}
+                />
               </div>
             </div>
             <IntentBadge intent={enemy.intent} />
@@ -147,6 +150,8 @@ function EnergyMeter({ energy }: { energy: number }) {
 
 function IntentBadge({ intent }: { intent: EnemyIntent }) {
   const files = intent.actions.flatMap((a) => ("files" in a ? a.files : []));
+  const has = (type: EnemyIntent["actions"][number]["type"]) =>
+    intent.actions.some((a) => a.type === type);
   return (
     <div className="animate-glow border border-amber-400/70 bg-slate-950/90 px-3 py-1.5">
       <p className="flex items-center gap-2 text-sm font-bold text-amber-300">
@@ -156,9 +161,12 @@ function IntentBadge({ intent }: { intent: EnemyIntent }) {
         {files.some((f) => f.status === "trash") && (
           <Trash2 className="size-4 text-slate-300" aria-hidden />
         )}
-        {files.some((f) => f.status === "poisoned") && (
+        {(files.some((f) => f.status === "poisoned") ||
+          intent.actions.some((a) => a.type === "attack" && a.pierce)) && (
           <Bug className="size-4 text-fuchsia-400" aria-hidden />
         )}
+        {has("lock_main") && <Lock className="size-4 text-red-300" aria-hidden />}
+        {has("conflict") && <GitMerge className="size-4 text-amber-300" aria-hidden />}
         {intent.actions.some((a) => a.type === "block") && (
           <Shield className="size-4 text-sky-300" aria-hidden />
         )}

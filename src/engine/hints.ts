@@ -6,12 +6,23 @@ import {
   RESTORE_ALL_COST,
   SHIELD_BLOCK,
   STAGING_CAP,
-  WORKING_DIR_CAP,
+  branchCost,
   incomingDamage,
   isCombo,
   resolvePush,
+  workingDirCap,
 } from "./combatEngine";
-import { type GitState, dirtyFiles, isRestorable, unpushedCommits } from "./gitSimulator";
+import {
+  type GameFile,
+  type GitState,
+  MAIN,
+  dirtyFiles,
+  isRestorable,
+  mergeBranch,
+  sideBranches,
+  unmergedCommits,
+  unpushedCommits,
+} from "./gitSimulator";
 
 export interface Hint {
   concept: string;
@@ -28,7 +39,28 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
   const find = (status: string) => git.workingDir.find((f) => f.status === status);
   const staged = (status: string) => git.stagingArea.some((f) => f.status === status);
   const add = (concept: string, name: string): Hint => ({ concept, command: `git add ${name}` });
-  const push = (concept: string): Hint => ({ concept, command: "git push" });
+  const onMain = git.HEAD === MAIN;
+  // A bare push from a side branch is refused, so name the target there.
+  const push = (concept: string): Hint => ({
+    concept,
+    command: onMain ? "git push" : "git push origin main",
+  });
+
+  const locked = combat.lockedTurns > 0;
+  const armored = !!combat.enemy.burstOnly && combat.enemyBlock > 0;
+  /** Whether a commit of these files belongs on a side branch: main is locked, or armor needs a burst. */
+  const wantsBranch = (files: GameFile[]) =>
+    locked || (armored && files.some((file) => file.status === "weapon"));
+
+  // Resolving is free, so it comes before the Energy check.
+  if (git.merging) {
+    const ours = mergeBranch(git, git.merging, { burst: true }).git;
+    const wins = resolvePush(combat, unpushedCommits(ours), options).combat.status === "won";
+    const guard = !armored && !wins && incomingDamage(combat) - block >= SHIELD_BLOCK;
+    return guard
+      ? { concept: t.resolveTheirs, command: "resolve theirs" }
+      : { concept: t.resolveOurs, command: "resolve ours" };
+  }
 
   if (energy < 1) return { concept: t.end, command: "end" };
 
@@ -53,11 +85,26 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
   const weapon = find("weapon");
   const buff = find("buff");
   const shield = find("shield");
+  const side = sideBranches(git);
+  // The branch with work waiting for a merge, preferring the one checked out.
+  const pending = [git.HEAD, ...side].find((b) => b !== MAIN && unmergedCommits(git, b).length);
   if (git.stagingArea.length) {
-    if (energy >= 2 && git.stagingArea.length < STAGING_CAP && !staged("shield")) {
+    const toBranch = wantsBranch(git.stagingArea);
+    const newBranch = toBranch && onMain && !side.length;
+    const commitCost = 1 + (newBranch ? branchCost(player) : 0);
+    if (energy > commitCost && git.stagingArea.length < STAGING_CAP && !staged("shield")) {
       if (staged("weapon") && !staged("buff") && buff) return add(t.pairBuff, buff.name);
       if (staged("buff") && !staged("weapon") && weapon) return add(t.pairBuff, weapon.name);
     }
+    if (energy < commitCost) return { concept: t.holdStaged, command: "end" };
+    if (newBranch) {
+      return { concept: locked ? t.branchLocked : t.branchArmor, command: "git switch -c hotfix" };
+    }
+    if (toBranch && onMain) {
+      return { concept: locked ? t.branchLocked : t.branchArmor, command: `git switch ${side[0]}` };
+    }
+    // Nothing forces a branch, so do not leave a lone commit where it still needs a merge.
+    if (!toBranch && !onMain && !pending) return { concept: t.backToMain, command: "git switch main" };
     return { concept: t.commit, command: `git commit -m "${t.sampleMessage}"` };
   }
 
@@ -75,17 +122,32 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
     };
   }
 
+  const bursting = waiting.some((c) => c.burst);
+  if (pending) {
+    // Shield-only work cannot break armor, so wait for a weapon before merging.
+    const breaks = unmergedCommits(git, pending).some((c) => c.files.some((x) => x.status === "weapon"));
+    if (!armored || breaks || !weapon) {
+      return onMain
+        ? { concept: t.merge, command: `git merge ${pending}` }
+        : { concept: t.backToMerge, command: "git switch main" };
+    }
+  }
+
   // A full add, commit, push needs the whole turn, so blocking has to come first.
   const heavy = incomingDamage(combat) - block >= SHIELD_BLOCK;
-  if (heavy && !blockWaiting && shield && energy >= MAX_ENERGY) return add(t.addShield, shield.name);
+  if (heavy && !blockWaiting && !locked && shield && energy >= MAX_ENERGY) {
+    return add(t.addShield, shield.name);
+  }
 
   // Clear trash once it would keep new files from being drawn.
   const total = dirtyFiles(git).length;
-  if (bad.length && (total >= WORKING_DIR_CAP || (energy === 1 && total + 3 > WORKING_DIR_CAP))) {
+  const cap = workingDirCap(player);
+  if (bad.length && (total >= cap || (energy === 1 && total + 3 > cap))) {
     return { concept: t.restoreTrash, command: `git restore ${bad[0].name}` };
   }
   // Push ends the turn, so with a full turn left there is room to stack one more commit first.
   const roomForMore = energy >= MAX_ENERGY && weapon !== undefined;
+  if (bursting && (!roomForMore || locked)) return push(t.pushBurst);
   if (isCombo(waiting) && !roomForMore) return push(t.pushCombo);
   if (threatened && blockWaiting && !roomForMore) return push(t.pushBlock);
 

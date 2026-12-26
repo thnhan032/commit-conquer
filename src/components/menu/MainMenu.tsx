@@ -5,6 +5,7 @@ import { MODE_ICONS } from "@/components/ui/ModeBadge";
 import { Modal } from "@/components/ui/Modal";
 import { Sprite } from "@/components/ui/Sprite";
 import { CHAPTER_1 } from "@/data/chapter1";
+import { ALL_NODES } from "@/data/chapters";
 import { isEncounter } from "@/engine/combatEngine";
 import { strings } from "@/data/strings";
 import { type ControlMode, type Save, useGameStore } from "@/store/gameStore";
@@ -13,7 +14,7 @@ const t = strings.menu;
 
 const MODES: ControlMode[] = ["cards", "terminal"];
 const progressOf = (save: Save) =>
-  save.started ? t.progress(save.completed.length, CHAPTER_1.length) : t.noSave;
+  save.started ? t.progress(save.completed.length, ALL_NODES.length) : t.noSave;
 
 export function MainMenu() {
   const { saves, controlMode, setControlMode, newGame, openMap } = useGameStore();
@@ -77,7 +78,7 @@ export function MainMenu() {
       {confirming && (
         <Modal title={t.confirmTitle} onClose={() => setConfirming(false)}>
           <p className="mt-3 text-sm leading-6 text-slate-300">
-            {t.confirmBody(t.modeNames[controlMode], save.completed.length, CHAPTER_1.length)}
+            {t.confirmBody(t.modeNames[controlMode], save.completed.length, ALL_NODES.length)}
           </p>
           <div className="mt-6 flex justify-end gap-3">
             <Button onClick={() => setConfirming(false)}>{t.cancel}</Button>

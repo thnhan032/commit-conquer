@@ -1,6 +1,8 @@
 import {
   CloudUpload,
+  GitBranchPlus,
   GitCommitHorizontal,
+  GitMerge,
   type LucideIcon,
   Plus,
   Search,
@@ -10,23 +12,46 @@ import {
 } from "lucide-react";
 import { Fragment, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { strings } from "@/data/strings";
-import { type GitVerb, type LineTone, completeInput } from "@/engine/commandParser";
-import { type Battle, type LogLine, type TargetVerb, useGameStore } from "@/store/gameStore";
+import { branchCost } from "@/engine/combatEngine";
+import {
+  type BranchVerb,
+  type GitVerb,
+  type LineTone,
+  canBranch,
+  completeInput,
+} from "@/engine/commandParser";
+import { type GitState, MAIN, sideBranches, unmergedCommits } from "@/engine/gitSimulator";
+import { type Battle, type LogLine, type TargetVerb, commandRules, useGameStore } from "@/store/gameStore";
 
 const t = strings.terminal;
 
-type CardId = GitVerb | "unstage";
+type CardId = GitVerb | BranchVerb | "unstage";
 
-/** In the order they are dealt. */
 const CARDS: Record<CardId, { Icon: LucideIcon; color: string; cost: number; command: string }> = {
   status: { Icon: Search, color: "text-sky-300", cost: 0, command: "git status" },
+  switch: { Icon: GitBranchPlus, color: "text-cyan-300", cost: 1, command: "git switch -c" },
+  merge: { Icon: GitMerge, color: "text-violet-300", cost: 1, command: "git merge" },
   add: { Icon: Plus, color: "text-emerald-300", cost: 1, command: "git add" },
   commit: { Icon: GitCommitHorizontal, color: "text-amber-300", cost: 1, command: "git commit" },
   push: { Icon: CloudUpload, color: "text-red-300", cost: 1, command: "git push" },
   restore: { Icon: Undo2, color: "text-fuchsia-300", cost: 1, command: "git restore" },
   unstage: { Icon: ListMinus, color: "text-cyan-300", cost: 1, command: "git restore --staged" },
 };
-const CARD_IDS = Object.keys(CARDS) as CardId[];
+/** In the order they are dealt. */
+const DECK: CardId[] = ["status", "add", "commit", "push", "restore", "unstage"];
+const BRANCH_DECK: CardId[] = ["status", "switch", "add", "commit", "merge", "push", "restore", "unstage"];
+/** Names the `git switch -c` card hands out, in order. */
+const BRANCH_NAMES = ["hotfix", "feature"];
+
+const nextBranch = (git: GitState) =>
+  BRANCH_NAMES.find((name) => !Object.hasOwn(git.branches, name)) ?? BRANCH_NAMES[0];
+
+/** What the `git merge` card merges: the branch checked out, else the first one with work waiting. */
+function mergeTarget(git: GitState): string {
+  if (git.HEAD !== MAIN) return git.HEAD;
+  const side = sideBranches(git);
+  return side.find((b) => unmergedCommits(git, b).length) ?? side[0] ?? BRANCH_NAMES[0];
+}
 const needsFile = (id: CardId): id is TargetVerb =>
   id === "add" || id === "restore" || id === "unstage";
 
@@ -51,8 +76,8 @@ export function CommandCenter({ battle }: { battle: Battle }) {
     <section className="flex min-h-0 flex-col bg-slate-950">
       {controlMode === "cards" ? (
         <>
-          <ActionCards energy={battle.combat.energy} disabled={battle.phase !== "player"} />
-          <CommandTicker log={battle.log} />
+          <ActionCards battle={battle} />
+          <CommandTicker log={battle.log} branch={battle.git.HEAD} />
         </>
       ) : (
         <Terminal battle={battle} />
@@ -61,7 +86,12 @@ export function CommandCenter({ battle }: { battle: Battle }) {
   );
 }
 
-function ActionCards({ energy, disabled }: { energy: number; disabled: boolean }) {
+function ActionCards({ battle }: { battle: Battle }) {
+  const { git, combat } = battle;
+  const { energy } = combat;
+  const disabled = battle.phase !== "player";
+  const branching = canBranch(commandRules(battle));
+  const deck = branching ? BRANCH_DECK : DECK;
   const { targeting, runCommand, toggleTargeting, cancelTargeting } = useGameStore();
 
   useEffect(() => {
@@ -73,14 +103,32 @@ function ActionCards({ energy, disabled }: { energy: number; disabled: boolean }
 
   const play = (verb: CardId) => {
     if (needsFile(verb)) toggleTargeting(verb);
+    else if (verb === "switch") void runCommand(`git switch -c ${nextBranch(git)}`);
+    else if (verb === "merge") void runCommand(`git merge ${mergeTarget(git)}`);
     else if (verb === "commit") void runCommand(`git commit -m "${strings.cards.commitMessage}"`);
     else void runCommand(`git ${verb}`);
   };
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[repeat(6,minmax(0,1fr))_minmax(96px,0.8fr)] gap-2 bg-zinc-900 px-4 py-3">
-      {CARD_IDS.map((verb) => {
-        const { Icon, color, cost, command } = CARDS[verb];
+    <div
+      className={`grid min-h-0 flex-1 gap-2 bg-zinc-900 px-4 py-3 ${
+        branching
+          ? "grid-cols-[repeat(8,minmax(0,1fr))_minmax(96px,0.8fr)]"
+          : "grid-cols-[repeat(6,minmax(0,1fr))_minmax(96px,0.8fr)]"
+      }`}
+    >
+      {deck.map((verb) => {
+        const { Icon, color, command } = CARDS[verb];
+        const cost = verb === "switch" ? branchCost(combat.player) : CARDS[verb].cost;
+        /** Committing right now would recoil off the locked main. */
+        const risky = verb === "commit" && combat.lockedTurns > 0 && git.HEAD === MAIN;
+        const label = risky
+          ? strings.cards.lockedMain
+          : verb === "switch"
+            ? strings.cards.switch(nextBranch(git))
+            : verb === "merge"
+              ? strings.cards.merge(mergeTarget(git))
+              : strings.cards[verb];
         const active = targeting === verb;
         return (
           <button
@@ -96,8 +144,10 @@ function ActionCards({ energy, disabled }: { energy: number; disabled: boolean }
                 ? "-translate-y-1 animate-glow border-amber-400 bg-slate-700"
                 : `bg-slate-800 enabled:hover:-translate-y-1 enabled:hover:bg-slate-700 ${
                     // Amber marks the card that ends the turn.
-                    verb === "push"
-                      ? "border-amber-600 enabled:hover:border-amber-400"
+                    risky
+                      ? "border-red-500 enabled:hover:border-red-300"
+                      : verb === "push"
+                        ? "border-amber-600 enabled:hover:border-amber-400"
                       : "border-slate-700 enabled:hover:border-slate-400"
                   }`
             }`}
@@ -122,8 +172,12 @@ function ActionCards({ energy, disabled }: { energy: number; disabled: boolean }
                 </Fragment>
               ))}
             </span>
-            <span className={`max-w-full text-center text-xs leading-4 ${active ? "text-amber-300" : "text-slate-400"}`}>
-              {active ? strings.cards.pickTarget : strings.cards[verb]}
+            <span
+              className={`max-w-full text-center text-xs leading-4 ${
+                active ? "text-amber-300" : risky ? "text-red-300" : "text-slate-400"
+              }`}
+            >
+              {active ? strings.cards.pickTarget : label}
             </span>
           </button>
         );
@@ -144,7 +198,7 @@ function ActionCards({ energy, disabled }: { energy: number; disabled: boolean }
 }
 
 /** Shows the Git command behind the last card, so players pick up the syntax. */
-function CommandTicker({ log }: { log: LogLine[] }) {
+function CommandTicker({ log, branch }: { log: LogLine[]; branch: string }) {
   const lastInput = log.findLastIndex((l) => l.tone === "input");
   const command = log[lastInput]?.text;
   const output = log.slice(lastInput + 1);
@@ -158,7 +212,7 @@ function CommandTicker({ log }: { log: LogLine[] }) {
       className="shrink-0 border-t border-slate-800 px-4 py-1.5 text-[13px] leading-5"
     >
       <p className="truncate text-slate-100">
-        <span className="text-emerald-400">{t.prompt}</span> {command}
+        <span className="text-emerald-400">{t.prompt(log[lastInput]?.branch ?? branch)}</span> {command}
       </p>
       <p className="truncate" title={text}>
         {shown.map((l) => (
@@ -198,7 +252,7 @@ function Terminal({ battle }: { battle: Battle }) {
       void runCommand(input);
     } else if (e.key === "Tab" && !e.shiftKey && input.trim()) {
       e.preventDefault();
-      const result = completeInput(battle.git, input);
+      const result = completeInput(battle.git, input, commandRules(battle));
       setInput(result.input);
       if (result.candidates.length) {
         print([{ text: result.candidates.join("   "), tone: "info" }]);
@@ -228,14 +282,16 @@ function Terminal({ battle }: { battle: Battle }) {
         >
           {battle.log.map((l) => (
             <p key={l.id} className={`whitespace-pre-wrap ${TONE[l.tone]}`}>
-              {l.tone === "input" && <span className="text-emerald-400">{t.prompt} </span>}
+              {l.tone === "input" && (
+                <span className="text-emerald-400">{t.prompt(l.branch ?? MAIN)} </span>
+              )}
               {l.text}
             </p>
           ))}
         </div>
       </div>
       <label className="flex shrink-0 items-center gap-2 border-t border-slate-800 pt-1.5">
-        <span className="whitespace-nowrap text-emerald-400">{t.prompt}</span>
+        <span className="whitespace-nowrap text-emerald-400">{t.prompt(battle.git.HEAD)}</span>
         <input
           ref={inputRef}
           value={input}

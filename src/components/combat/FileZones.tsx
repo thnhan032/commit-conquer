@@ -9,7 +9,6 @@ import {
   POISON_DAMAGE,
   RESTORE_ALL_COST,
   STAGING_CAP,
-  WORKING_DIR_CAP,
 } from "@/engine/combatEngine";
 import { isValidTarget, targetCommand, useGameStore } from "@/store/gameStore";
 import { type GameFile, type GitState, dirtyFiles, isRestorable } from "@/engine/gitSimulator";
@@ -30,11 +29,14 @@ export function FileZones({
   git,
   statusTick,
   atk,
+  capacity,
 }: {
   git: GitState;
   statusTick: number;
   /** What a weapon file hits for. */
   atk: number;
+  /** Room in the Working Directory. */
+  capacity: number;
 }) {
   return (
     <LayoutGroup>
@@ -42,7 +44,7 @@ export function FileZones({
         <Zone
           title={t.workingDir}
           icon={<FolderOpen className="size-4 text-amber-300" aria-hidden />}
-          capacity={WORKING_DIR_CAP}
+          capacity={capacity}
           capacityTitle={t.capacityTitle}
           files={dirtyFiles(git)}
           empty={t.workingEmpty}

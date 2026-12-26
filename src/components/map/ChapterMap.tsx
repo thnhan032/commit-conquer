@@ -1,19 +1,20 @@
-import { Anvil, ArrowLeft, BookOpen, Check, Gift, Heart, Lock, Swords } from "lucide-react";
+import { Anvil, ArrowLeft, BookOpen, Check, Gift, Heart, Layers, Lock, Swords } from "lucide-react";
 import { useState } from "react";
+import { ChapterModal } from "@/components/map/ChapterModal";
 import { ForgeModal } from "@/components/map/ForgeModal";
 import { Button } from "@/components/ui/Button";
 import { CheatsheetModal } from "@/components/ui/CheatsheetModal";
 import { ModeBadge } from "@/components/ui/ModeBadge";
 import { RelicBadge } from "@/components/ui/RelicBadge";
 import { Sprite } from "@/components/ui/Sprite";
-import { CHAPTER_1 } from "@/data/chapter1";
+import { type Chapter, chapterById } from "@/data/chapters";
 import { strings } from "@/data/strings";
 import { type ChapterNode, isEncounter } from "@/engine/combatEngine";
 import { currentSave, isUnlocked, playerFor, useGameStore } from "@/store/gameStore";
 
 type NodeState = "locked" | "unlocked" | "completed";
 
-/** Node centers, in percent of the map canvas: a branch after 1 that merges at 3. */
+/** Node centers, in percent of the map canvas: every chapter branches after 1 and merges at 3. */
 const POSITIONS: Record<string, { x: number; y: number }> = {
   "mini-slime": { x: 9, y: 44 },
   "toxic-bug": { x: 28, y: 20 },
@@ -21,8 +22,13 @@ const POSITIONS: Record<string, { x: number; y: number }> = {
   "repo-forge": { x: 49, y: 44 },
   "bloated-golem": { x: 69, y: 44 },
   "syntax-slime": { x: 90, y: 44 },
+  branchling: { x: 9, y: 44 },
+  "twin-hydra": { x: 28, y: 20 },
+  "conflict-imp": { x: 28, y: 68 },
+  "branch-camp": { x: 49, y: 44 },
+  "deadlock-knight": { x: 69, y: 44 },
+  "merge-hydra": { x: 90, y: 44 },
 };
-const EDGES = CHAPTER_1.flatMap((to) => to.requires.map((from) => ({ from, to: to.id })));
 
 function edgePath(from: string, to: string) {
   const a = POSITIONS[from];
@@ -40,19 +46,27 @@ const NODE_STYLE: Record<NodeState, string> = {
 const t = strings.map;
 
 export function ChapterMap() {
+  const chapter = chapterById(useGameStore((s) => currentSave(s).chapter));
+  // Keyed, so switching chapters starts from that chapter's next open node.
+  return <ChapterView key={chapter.id} chapter={chapter} />;
+}
+
+function ChapterView({ chapter }: { chapter: Chapter }) {
+  const { nodes } = chapter;
+  const edges = nodes.flatMap((to) => to.requires.map((from) => ({ from, to: to.id })));
   const completed = useGameStore((s) => currentSave(s).completed);
   const stateOf = (e: ChapterNode): NodeState =>
     completed.includes(e.id) ? "completed" : isUnlocked(e, completed) ? "unlocked" : "locked";
   const [selectedId, setSelectedId] = useState(
-    () => (CHAPTER_1.find((e) => stateOf(e) === "unlocked") ?? CHAPTER_1[0]).id,
+    () => (nodes.find((e) => stateOf(e) === "unlocked") ?? nodes[0]).id,
   );
-  const selected = CHAPTER_1.find((e) => e.id === selectedId)!;
+  const selected = nodes.find((e) => e.id === selectedId)!;
 
   return (
     <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[56px_minmax(0,1fr)_auto]">
-      <MapHud />
+      <MapHud chapter={chapter} />
       <section
-        aria-label={t.chapter}
+        aria-label={t.chapter(chapter.id, chapter.title)}
         className="relative bg-[radial-gradient(circle_at_1px_1px,rgb(51_65_85/0.45)_1px,transparent_0)] bg-[size:28px_28px]"
       >
         <svg
@@ -62,7 +76,7 @@ export function ChapterMap() {
           className="absolute inset-0 h-full w-full"
         >
           {/* A path lights up once the node it leaves is done, so only the branch taken does. */}
-          {EDGES.map(({ from, to }) => {
+          {edges.map(({ from, to }) => {
             const walked = completed.includes(from);
             return (
               <path
@@ -77,7 +91,7 @@ export function ChapterMap() {
             );
           })}
         </svg>
-        {CHAPTER_1.map((e) => (
+        {nodes.map((e) => (
           <MapNode
             key={e.id}
             node={e}
@@ -88,25 +102,29 @@ export function ChapterMap() {
           />
         ))}
       </section>
-      <PreviewDrawer key={selected.id} node={selected} state={stateOf(selected)} />
+      <PreviewDrawer key={selected.id} chapter={chapter} node={selected} state={stateOf(selected)} />
     </div>
   );
 }
 
-function MapHud() {
+function MapHud({ chapter }: { chapter: Chapter }) {
+  const [selecting, setSelecting] = useState(false);
   const player = playerFor(useGameStore(currentSave));
   const openMenu = useGameStore((s) => s.openMenu);
   const [showCheatsheet, setShowCheatsheet] = useState(false);
   return (
-    <header className="flex items-center gap-4 border-b border-slate-800 whitespace-nowrap bg-zinc-900 px-5">
+    <header className="flex items-center gap-6 border-b border-slate-800 whitespace-nowrap bg-zinc-900 px-5">
       <Button onClick={openMenu}>
         <ArrowLeft className="size-4" aria-hidden />
         {t.menu}
       </Button>
-      <h1 className="font-pixel text-3xl text-emerald-300">{strings.meta.title}</h1>
+      <h1 className="font-pixel text-3xl text-emerald-300 max-xl:sr-only">{strings.meta.title}</h1>
       <ModeBadge />
-      <p className="min-w-0 truncate text-sm text-slate-400">{t.chapter}</p>
-      <div className="ml-auto flex shrink-0 items-center gap-3 text-sm tabular-nums">
+      <p className="min-w-0 truncate text-sm text-slate-400">{t.chapter(chapter.id, chapter.title)}</p>
+      <Button onClick={() => setSelecting(true)}>
+        <Layers className="size-4 text-emerald-300" aria-hidden />[{t.selectChapter}]
+      </Button>
+      <div className="ml-auto flex shrink-0 items-center gap-5 text-sm tabular-nums">
         <span className="flex items-center gap-1.5">
           <Heart className="size-4 text-red-400" aria-hidden />
           {strings.common.hp} {player.hp}/{player.maxHp}
@@ -120,13 +138,15 @@ function MapHud() {
         ) : (
           <span className="text-slate-500">{strings.common.noRelics}</span>
         )}
-        <Button onClick={() => setShowCheatsheet(true)} title={strings.common.cheatsheet}>
+        <Button onClick={() => setShowCheatsheet(true)}>
           <BookOpen className="size-4" aria-hidden />
-          {/* Icon only where three relics leave no room for the label. */}
-          <span className="max-xl:sr-only">{strings.common.cheatsheet}</span>
+          {strings.common.cheatsheet}
         </Button>
       </div>
-      {showCheatsheet && <CheatsheetModal onClose={() => setShowCheatsheet(false)} />}
+      {showCheatsheet && (
+        <CheatsheetModal chapter={chapter.id} onClose={() => setShowCheatsheet(false)} />
+      )}
+      {selecting && <ChapterModal onClose={() => setSelecting(false)} />}
     </header>
   );
 }
@@ -192,10 +212,16 @@ function MapNode({ node, state, position, selected, onSelect }: MapNodeProps) {
   );
 }
 
-function PreviewDrawer({ node, state }: { node: ChapterNode; state: NodeState }) {
+interface PreviewProps {
+  chapter: Chapter;
+  node: ChapterNode;
+  state: NodeState;
+}
+
+function PreviewDrawer({ chapter, node, state }: PreviewProps) {
   const startBattle = useGameStore((s) => s.startBattle);
   const [forging, setForging] = useState(false);
-  const blockers = CHAPTER_1.filter((e) => node.requires.includes(e.id)).map((e) => e.title);
+  const blockers = chapter.nodes.filter((e) => node.requires.includes(e.id)).map((e) => e.title);
   // A rest stop can only be used once.
   const spent = !isEncounter(node) && state === "completed";
   const action = isEncounter(node)
