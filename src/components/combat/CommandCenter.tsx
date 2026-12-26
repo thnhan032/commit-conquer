@@ -1,4 +1,6 @@
 import {
+  Archive,
+  ArchiveRestore,
   CloudUpload,
   GitBranchPlus,
   GitCommitHorizontal,
@@ -7,25 +9,30 @@ import {
   Plus,
   Search,
   Undo2,
+  History,
   ListMinus,
+  RotateCcw,
   Zap,
 } from "lucide-react";
 import { Fragment, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { strings } from "@/data/strings";
-import { branchCost } from "@/engine/combatEngine";
+import { branchCost, hasFreeStash } from "@/engine/combatEngine";
 import {
   type BranchVerb,
   type GitVerb,
   type LineTone,
+  type TimeVerb,
   canBranch,
+  canTimeTravel,
   completeInput,
 } from "@/engine/commandParser";
-import { type GitState, MAIN, sideBranches, unmergedCommits } from "@/engine/gitSimulator";
+import { type GitState, MAIN, headCommitId, sideBranches, unmergedCommits } from "@/engine/gitSimulator";
+import { activeCurses } from "@/engine/timeTravel";
 import { type Battle, type LogLine, type TargetVerb, commandRules, useGameStore } from "@/store/gameStore";
 
 const t = strings.terminal;
 
-type CardId = GitVerb | BranchVerb | "unstage";
+type CardId = GitVerb | BranchVerb | TimeVerb | "unstage";
 
 const CARDS: Record<CardId, { Icon: LucideIcon; color: string; cost: number; command: string }> = {
   status: { Icon: Search, color: "text-sky-300", cost: 0, command: "git status" },
@@ -36,10 +43,16 @@ const CARDS: Record<CardId, { Icon: LucideIcon; color: string; cost: number; com
   push: { Icon: CloudUpload, color: "text-red-300", cost: 1, command: "git push" },
   restore: { Icon: Undo2, color: "text-fuchsia-300", cost: 1, command: "git restore" },
   unstage: { Icon: ListMinus, color: "text-cyan-300", cost: 1, command: "git restore --staged" },
+  stash: { Icon: Archive, color: "text-violet-300", cost: 1, command: "git stash" },
+  pop: { Icon: ArchiveRestore, color: "text-violet-300", cost: 1, command: "git stash pop" },
+  reset: { Icon: History, color: "text-orange-300", cost: 1, command: "git reset --soft" },
+  revert: { Icon: RotateCcw, color: "text-rose-300", cost: 1, command: "git revert" },
 };
 /** In the order they are dealt. */
 const DECK: CardId[] = ["status", "add", "commit", "push", "restore", "unstage"];
 const BRANCH_DECK: CardId[] = ["status", "switch", "add", "commit", "merge", "push", "restore", "unstage"];
+/** Dealt as a second row from Chapter 3. */
+const TIME_DECK: CardId[] = ["stash", "pop", "reset", "revert"];
 /** Names the `git switch -c` card hands out, in order. */
 const BRANCH_NAMES = ["hotfix", "feature"];
 
@@ -90,8 +103,10 @@ function ActionCards({ battle }: { battle: Battle }) {
   const { git, combat } = battle;
   const { energy } = combat;
   const disabled = battle.phase !== "player";
-  const branching = canBranch(commandRules(battle));
-  const deck = branching ? BRANCH_DECK : DECK;
+  const rules = commandRules(battle);
+  const branching = canBranch(rules);
+  const timeTravel = canTimeTravel(rules);
+  const deck = [...(branching ? BRANCH_DECK : DECK), ...(timeTravel ? TIME_DECK : [])];
   const { targeting, runCommand, toggleTargeting, cancelTargeting } = useGameStore();
 
   useEffect(() => {
@@ -102,24 +117,42 @@ function ActionCards({ battle }: { battle: Battle }) {
   }, [targeting, cancelTargeting]);
 
   const play = (verb: CardId) => {
-    if (needsFile(verb)) toggleTargeting(verb);
-    else if (verb === "switch") void runCommand(`git switch -c ${nextBranch(git)}`);
-    else if (verb === "merge") void runCommand(`git merge ${mergeTarget(git)}`);
-    else if (verb === "commit") void runCommand(`git commit -m "${strings.cards.commitMessage}"`);
-    else void runCommand(`git ${verb}`);
+    if (needsFile(verb)) return toggleTargeting(verb);
+    // `git revert HEAD` only names the curse while nothing local sits on top of it.
+    const curse = activeCurses(git).at(-1);
+    const commands: Partial<Record<CardId, string>> = {
+      switch: `git switch -c ${nextBranch(git)}`,
+      merge: `git merge ${mergeTarget(git)}`,
+      commit: `git commit -m "${strings.cards.commitMessage}"`,
+      pop: "git stash pop",
+      reset: "git reset --soft HEAD~1",
+      revert: `git revert ${curse && curse.id !== headCommitId(git) ? curse.id : "HEAD"}`,
+    };
+    void runCommand(commands[verb] ?? `git ${verb}`);
   };
 
   return (
     <div
-      className={`grid min-h-0 flex-1 gap-2 bg-zinc-900 px-4 py-3 ${
+      className={`grid min-h-0 flex-1 gap-2 bg-zinc-900 px-4 ${
         branching
           ? "grid-cols-[repeat(8,minmax(0,1fr))_minmax(96px,0.8fr)]"
           : "grid-cols-[repeat(6,minmax(0,1fr))_minmax(96px,0.8fr)]"
+      } ${
+        // Two rows: eight cards above the four time cards, so each row has to be flatter.
+        timeTravel ? "grid-rows-2 py-2" : "py-3"
       }`}
     >
       {deck.map((verb) => {
         const { Icon, color, command } = CARDS[verb];
-        const cost = verb === "switch" ? branchCost(combat.player) : CARDS[verb].cost;
+        const cost =
+          verb === "switch"
+            ? branchCost(combat.player)
+            : verb === "stash" && hasFreeStash(combat.player)
+              ? 0
+              : CARDS[verb].cost;
+        const timeCard = TIME_DECK.includes(verb);
+        // Eight to a flat row leaves room for the command only; its note moves to the tooltip.
+        const tight = timeTravel && !timeCard;
         /** Committing right now would recoil off the locked main. */
         const risky = verb === "commit" && combat.lockedTurns > 0 && git.HEAD === MAIN;
         const label = risky
@@ -137,7 +170,13 @@ function ActionCards({ battle }: { battle: Battle }) {
             disabled={disabled}
             aria-pressed={needsFile(verb) ? active : undefined}
             onClick={() => play(verb)}
-            className={`relative flex min-h-0 min-w-0 flex-col items-center justify-center gap-1 border-2 px-1 transition disabled:cursor-not-allowed disabled:opacity-50 ${
+            className={`relative flex min-h-0 min-w-0 items-center justify-center border-2 px-1 transition disabled:cursor-not-allowed disabled:opacity-50 ${
+              !timeTravel
+                ? "flex-col gap-1"
+                : timeCard
+                  ? "col-span-2 gap-2"
+                  : "flex-col pt-4 2xl:flex-row 2xl:gap-2 2xl:pt-0"
+            } ${
               cost > energy ? "opacity-50" : ""
             } ${
               active
@@ -151,33 +190,46 @@ function ActionCards({ battle }: { battle: Battle }) {
                       : "border-slate-700 enabled:hover:border-slate-400"
                   }`
             }`}
-            title={verb === "push" ? strings.cards.pushTitle : undefined}
+            title={verb === "push" ? strings.cards.pushTitle : tight ? label : undefined}
           >
             <span
               title={strings.cards.cost(cost)}
-              className={`absolute left-1.5 top-1.5 flex items-center gap-0.5 rounded-full px-1.5 text-xs font-bold leading-5 ${
+              className={`absolute flex items-center gap-0.5 rounded-full px-1.5 text-xs font-bold ${
+                timeTravel ? "left-1 top-1 leading-4" : "left-1.5 top-1.5 leading-5"
+              } ${
                 cost ? "bg-amber-500 text-slate-950" : "bg-slate-700 text-slate-300"
               }`}
             >
               <Zap className="size-3 fill-current" aria-label={strings.combat.energy} />
               {cost}
             </span>
-            <Icon className={`size-7 shrink-0 ${color}`} aria-hidden />
-            <span className="text-center text-sm font-bold leading-4 text-slate-100">
-              {/* Keeps a flag such as --staged in one piece when the name wraps. */}
-              {command.split(" ").map((word, i) => (
-                <Fragment key={word}>
-                  {i > 0 && " "}
-                  <span className="whitespace-nowrap">{word}</span>
-                </Fragment>
-              ))}
-            </span>
+            <Icon
+              className={`shrink-0 ${
+                !timeTravel ? "size-7" : timeCard ? "ml-7 size-5" : "size-5 max-2xl:hidden 2xl:ml-7"
+              } ${color}`}
+              aria-hidden
+            />
             <span
-              className={`max-w-full text-center text-xs leading-4 ${
-                active ? "text-amber-300" : risky ? "text-red-300" : "text-slate-400"
+              className={`flex min-w-0 flex-col ${
+                !timeTravel ? "items-center gap-1" : timeCard ? "items-start" : "items-center 2xl:items-start"
               }`}
             >
-              {active ? strings.cards.pickTarget : label}
+              <span className="text-center text-sm font-bold leading-4 text-slate-100">
+                {/* Keeps a flag such as --staged in one piece when the name wraps. */}
+                {command.split(" ").map((word, i) => (
+                  <Fragment key={word}>
+                    {i > 0 && " "}
+                    <span className="whitespace-nowrap">{word}</span>
+                  </Fragment>
+                ))}
+              </span>
+              <span
+                className={`max-w-full text-center text-xs leading-4 ${
+                  active ? "text-amber-300" : risky ? "text-red-300" : "text-slate-400"
+                } ${tight && !active ? "hidden" : ""}`}
+              >
+                {active ? strings.cards.pickTarget : label}
+              </span>
             </span>
           </button>
         );
@@ -188,6 +240,8 @@ function ActionCards({ battle }: { battle: Battle }) {
         title={strings.combat.endTurnTitle}
         onClick={() => void runCommand("end")}
         className={`border-2 border-emerald-400 bg-emerald-500 px-2 font-pixel text-3xl leading-7 text-slate-950 transition enabled:hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50 ${
+          timeTravel ? "col-start-9 row-span-2 row-start-1" : ""
+        } ${
           energy < 1 && !disabled ? "animate-target" : ""
         }`}
       >

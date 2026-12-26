@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { Bug, GitMerge, Lock, Shield, Swords, Trash2, Zap } from "lucide-react";
+import { Bug, GitMerge, Lock, Shield, Swords, Trash2, Zap, FileWarning, Skull } from "lucide-react";
 import { Fighter, useTimedPose } from "@/components/combat/Fighter";
 import { HpBar } from "@/components/ui/HpBar";
 import { Sprite } from "@/components/ui/Sprite";
@@ -167,6 +167,10 @@ function IntentBadge({ intent }: { intent: EnemyIntent }) {
         )}
         {has("lock_main") && <Lock className="size-4 text-red-300" aria-hidden />}
         {has("conflict") && <GitMerge className="size-4 text-amber-300" aria-hidden />}
+        {has("corrupt_working_dir") && <FileWarning className="size-4 text-fuchsia-400" aria-hidden />}
+        {(has("curse_commit") || has("curse_remote")) && (
+          <Skull className="size-4 text-red-400" aria-hidden />
+        )}
         {intent.actions.some((a) => a.type === "block") && (
           <Shield className="size-4 text-sky-300" aria-hidden />
         )}

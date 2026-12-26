@@ -2,6 +2,7 @@
 import type { ChapterNode } from "@/engine/combatEngine";
 import { CHAPTER_1 } from "./chapter1";
 import { CHAPTER_2 } from "./chapter2";
+import { CHAPTER_3 } from "./chapter3";
 
 export interface Chapter {
   id: number;
@@ -27,7 +28,13 @@ export const CHAPTERS: Chapter[] = [
     doneBody:
       "Bạn đã biết tạo nhánh bằng switch -c, gộp nhánh bằng merge và xử lý conflict. Chương 3 đã được mở khóa.",
   },
-  { id: 3, title: "Sắp ra mắt", nodes: [], doneBody: "" },
+  {
+    id: 3,
+    title: "Dòng Thời Gian Đảo Ngược",
+    nodes: CHAPTER_3,
+    doneBody:
+      "Bạn đã làm chủ dòng thời gian: cất việc dang dở bằng stash, gỡ commit local bằng reset --soft và đảo ngược commit đã push bằng revert.",
+  },
 ];
 
 export const ALL_NODES = CHAPTERS.flatMap((c) => c.nodes);

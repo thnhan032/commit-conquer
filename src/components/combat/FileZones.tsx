@@ -1,5 +1,5 @@
 import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
-import { FileCheck, FolderOpen, HeartPulse, Layers, Shield, Sword, Trash2, TriangleAlert, Zap } from "lucide-react";
+import { Archive, FileCheck, FolderOpen, HeartPulse, Layers, Shield, Sword, Trash2, TriangleAlert, Zap } from "lucide-react";
 import type { ReactNode } from "react";
 import { FileFlash } from "@/components/combat/Vfx";
 import { fileStat } from "@/data/fileStats";
@@ -12,6 +12,7 @@ import {
 } from "@/engine/combatEngine";
 import { isValidTarget, targetCommand, useGameStore } from "@/store/gameStore";
 import { type GameFile, type GitState, dirtyFiles, isRestorable } from "@/engine/gitSimulator";
+import { stashedFiles } from "@/engine/timeTravel";
 
 const t = strings.combat;
 
@@ -30,6 +31,7 @@ export function FileZones({
   statusTick,
   atk,
   capacity,
+  timeTravel,
 }: {
   git: GitState;
   statusTick: number;
@@ -37,6 +39,8 @@ export function FileZones({
   atk: number;
   /** Room in the Working Directory. */
   capacity: number;
+  /** Shows the Stash Vault. */
+  timeTravel: boolean;
 }) {
   return (
     <LayoutGroup>
@@ -49,6 +53,7 @@ export function FileZones({
           files={dirtyFiles(git)}
           empty={t.workingEmpty}
           zone="working"
+          extra={timeTravel && <StashVault files={stashedFiles(git)} />}
           statusTick={statusTick}
           atk={atk}
         />
@@ -82,6 +87,28 @@ interface ZoneProps {
   atk: number;
   /** `git add` and `git restore` pick from "working", `git restore --staged` from "staging". */
   zone: ZoneId;
+  /** Sits at the right end of the header. */
+  extra?: ReactNode;
+}
+
+/** How many files are safely out of the enemy's reach. */
+function StashVault({ files }: { files: GameFile[] }) {
+  return (
+    <span
+      role="status"
+      aria-label={t.stashVaultCount(files.length)}
+      title={t.stashVaultTitle(files.map((f) => f.name).join(", "))}
+      className={`ml-auto flex shrink-0 items-center gap-1 border px-1 leading-4 tabular-nums ${
+        files.length
+          ? "border-violet-400 bg-violet-950 text-violet-200"
+          : "border-slate-700 text-slate-500"
+      }`}
+    >
+      <Archive className="size-3.5" aria-hidden />
+      <span className="max-2xl:hidden">{t.stashVault}</span>
+      {files.length}
+    </span>
+  );
 }
 
 function Zone({
@@ -94,6 +121,7 @@ function Zone({
   statusTick,
   atk,
   zone,
+  extra,
 }: ZoneProps) {
   return (
     <section aria-label={title} className="flex min-h-0 flex-col">
@@ -112,6 +140,7 @@ function Zone({
         >
           ({files.length}/{capacity})
         </span>
+        {extra}
       </h2>
       {zone === "working" && <RestoreAllButton files={files} />}
       {/* Only clip when scrolling is needed, so cards can fly between the two zones. */}
@@ -230,8 +259,12 @@ function FileCard({ file, statusTick, atk, zone }: FileCardProps) {
           <span className="min-w-0 flex-1 truncate">
             {file.name}
           </span>
-          <span className="shrink-0 bg-slate-950/50 px-1.5 text-[11px] font-bold leading-4">
-            {fileStat(file.status, atk)}
+          <span
+            className={`shrink-0 px-1.5 text-[11px] font-bold leading-4 ${
+              file.boost ? "bg-amber-400 text-slate-950" : "bg-slate-950/50"
+            }`}
+          >
+            {fileStat(file.status, atk, file.boost)}
           </span>
         </button>
         {file.status === "poisoned" &&

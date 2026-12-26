@@ -11,6 +11,8 @@ import {
   MAIN,
   spreadPoison,
 } from "./gitSimulator";
+import type { Verb } from "./commandParser";
+import { activeCurses, clearBoosts, corruptWorkingDir, curseCommit, curseRemote } from "./timeTravel";
 
 /** Damage of one attack file. */
 export const BASE_ATK = 15;
@@ -47,6 +49,10 @@ export const MAX_SIDE_BRANCHES = 2;
 export const MERGE_BURST = 0.4;
 /** Taken at once for committing straight onto a locked main. Ignores block. */
 export const LOCK_RECOIL = 15;
+/** Per cursed commit on origin/main when the turn ends. Ignores block. */
+export const CURSE_DAMAGE = 8;
+/** What `git revert` gives back. */
+export const REVERT_HEAL = 12;
 
 export interface Relic {
   id: string;
@@ -65,6 +71,12 @@ export interface Relic {
   freeBranch?: boolean;
   /** A branch that already exists when a combat starts. */
   startBranch?: string;
+  /** `git stash` costs no Energy. */
+  freeStash?: boolean;
+  /** Once per combat, a killing blow leaves this share of max HP instead. */
+  reviveShare?: number;
+  /** `git reset --soft` gives its Energy back, once per turn. */
+  resetRefund?: boolean;
 }
 
 export interface PlayerState {
@@ -85,7 +97,13 @@ export type EnemyAction =
   /** Changes a file on main, so the next merge stops on a conflict. */
   | { type: "conflict"; file: string }
   /** `pierce` goes through block. */
-  | { type: "attack"; damage: number; pierce?: boolean };
+  | { type: "attack"; damage: number; pierce?: boolean }
+  /** Poisons every useful file in the Working Directory. */
+  | { type: "corrupt_working_dir" }
+  /** Poisons the latest unpushed commit, or waits for the next one. */
+  | { type: "curse_commit" }
+  /** Forces a cursed commit onto origin/main. */
+  | { type: "curse_remote" };
 
 export interface EnemyIntent {
   label: string;
@@ -176,6 +194,10 @@ export interface CombatState {
   /** Turn on which the current pattern started. */
   patternStart: number;
   status: "ongoing" | "won" | "lost";
+  /** The revive relic has been used up in this fight. */
+  revived?: boolean;
+  /** The reset refund has been used this turn. */
+  refundUsed?: boolean;
 }
 
 /** One visible beat of a turn. Carries the totals after it lands. */
@@ -199,6 +221,12 @@ export type CombatEvent = {
   | { type: "poison"; files: GameFile[]; amount: number; infected?: GameFile; git: GitState }
   | { type: "enemyAttack"; amount: number; blocked: number; pierce: boolean }
   | { type: "inject"; files: GameFile[]; staged: GameFile[]; git: GitState }
+  | { type: "curse"; amount: number; stacks: number }
+  | { type: "corrupt"; files: GameFile[]; git: GitState }
+  /** `commit` is missing when the curse has to wait for the next one. */
+  | { type: "hex"; commit?: Commit; git: GitState }
+  | { type: "forced"; commit: Commit; git: GitState }
+  | { type: "revive"; amount: number }
 );
 
 export function createPlayer(): PlayerState {
@@ -217,6 +245,36 @@ export const workingDirCap = (player: PlayerState) =>
 export const branchCost = (player: PlayerState) => (player.relics.some((r) => r.freeBranch) ? 0 : 1);
 export const startBranches = (player: PlayerState) =>
   player.relics.flatMap((r) => (r.startBranch ? [r.startBranch] : []));
+
+export const hasFreeStash = (player: PlayerState) => player.relics.some((r) => r.freeStash);
+
+/** HP a killing blow leaves, or 0 when nothing can save the hero. */
+const reviveHp = ({ maxHp, relics }: PlayerState, used = false) => {
+  const share = used ? 0 : Math.max(0, ...relics.map((r) => r.reviveShare ?? 0));
+  return Math.round(maxHp * share);
+};
+
+/** Settle a command that just ran: its Energy, the reset refund, and the revert heal. */
+export function payFor(
+  combat: CombatState,
+  verb: Verb,
+  cost: number,
+): { combat: CombatState; refunded: number; healed: number } {
+  const { player } = combat;
+  const refunded =
+    verb === "reset" && !combat.refundUsed && player.relics.some((r) => r.resetRefund) ? cost : 0;
+  const healed = verb === "revert" ? Math.min(REVERT_HEAL, player.maxHp - player.hp) : 0;
+  return {
+    refunded,
+    healed,
+    combat: {
+      ...combat,
+      energy: combat.energy - cost + refunded,
+      refundUsed: combat.refundUsed || refunded > 0,
+      player: { ...player, hp: player.hp + healed },
+    },
+  };
+}
 
 export function createCombat(encounter: EncounterConfig, player: PlayerState): CombatState {
   const { enemy } = encounter;
@@ -264,9 +322,13 @@ export function commitEffect(
   const comboFactor = combo ? COMBO_MULTIPLIER : 1;
   const burstFactor = commit.burst ? 1 + MERGE_BURST : 1;
 
-  // Every attack file deals the same base damage, so which one is boosted does not matter.
-  const boosted = Math.min(count("buff"), attacks);
-  let damage = (attacks + boosted * (BUFF_MULTIPLIER - 1)) * player.atk;
+  // Buffs go to the strongest attacks, which only differ after a `git stash pop`.
+  const hits = commit.files
+    .filter((f) => f.status === "weapon")
+    .map((f) => player.atk + (f.boost ?? 0))
+    .sort((a, b) => b - a);
+  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+  let damage = sum(hits) + sum(hits.slice(0, count("buff"))) * (BUFF_MULTIPLIER - 1);
   if (clean && attacks) damage += cleanCommitBonus(player);
   if (clean && cli) damage *= 1 + CLI_BONUS;
   return {
@@ -291,6 +353,7 @@ export function resolvePush(
   let block = combat.block;
   let enemyBlock = combat.enemyBlock;
   let status: CombatState["status"] = combat.status;
+  let revived = combat.revived;
   const events: CombatEvent[] = [];
   const combo = isCombo(commits);
   if (combo) events.push({ type: "combo", playerHp, enemyHp, block, enemyBlock });
@@ -299,6 +362,12 @@ export function resolvePush(
     if (commit.isPoisoned) {
       playerHp = Math.max(0, playerHp - POISON_RECOIL);
       events.push({ type: "recoil", commit, amount: POISON_RECOIL, playerHp, enemyHp, block, enemyBlock });
+      const back = playerHp ? 0 : reviveHp(player, revived);
+      if (back) {
+        playerHp = back;
+        revived = true;
+        events.push({ type: "revive", amount: back, playerHp, enemyHp, block, enemyBlock });
+      }
     } else {
       const effect = commitEffect(commit, player, { ...options, combo });
       effect.heal = Math.min(effect.heal, player.maxHp - playerHp);
@@ -320,7 +389,7 @@ export function resolvePush(
     if (status !== "ongoing") break;
   }
   const next = withTotals(combat, { playerHp, enemyHp, block, enemyBlock, status });
-  return { combat: commits.length ? { ...next, energy: 0 } : next, events };
+  return { combat: commits.length ? { ...next, energy: 0, revived } : next, events };
 }
 
 /** Committing straight onto a locked main bites back at once. */
@@ -401,13 +470,24 @@ export function resolveEndTurn(
   // The turn that just ended used up one turn of any lock.
   let lockedTurns = Math.max(0, combat.lockedTurns - 1);
   const enemyHp = combat.enemy.hp;
+  let revived = combat.revived;
   const events: CombatEvent[] = [];
   const lost = () => ({
-    combat: withTotals(combat, { playerHp, enemyHp, block, enemyBlock, status: "lost" }),
+    combat: { ...withTotals(combat, { playerHp, enemyHp, block, enemyBlock, status: "lost" }), revived },
     git,
     events,
     missed: 0,
   });
+  /** Called after every hit: true when the hero is down for good. */
+  const fallen = () => {
+    if (playerHp > 0) return false;
+    const back = reviveHp(combat.player, revived);
+    if (!back) return true;
+    playerHp = back;
+    revived = true;
+    events.push({ type: "revive", amount: back, playerHp, enemyHp, block, enemyBlock });
+    return false;
+  };
 
   const poisoned = git.workingDir.filter((f) => f.status === "poisoned");
   if (poisoned.length) {
@@ -426,7 +506,16 @@ export function resolveEndTurn(
       block,
       enemyBlock,
     });
-    if (playerHp === 0) return lost();
+    if (fallen()) return lost();
+  }
+
+  // Curses forced on this turn start biting on the next one.
+  const stacks = activeCurses(git).length;
+  if (stacks) {
+    const amount = stacks * CURSE_DAMAGE;
+    playerHp = Math.max(0, playerHp - amount);
+    events.push({ type: "curse", amount, stacks, playerHp, enemyHp, block, enemyBlock });
+    if (fallen()) return lost();
   }
 
   for (const action of combat.enemy.intent.actions) {
@@ -437,7 +526,7 @@ export function resolveEndTurn(
       block -= blocked;
       playerHp = Math.max(0, playerHp - amount);
       events.push({ type: "enemyAttack", amount, blocked, pierce, playerHp, enemyHp, block, enemyBlock });
-      if (playerHp === 0) return lost();
+      if (fallen()) return lost();
     } else if (action.type === "lock_main") {
       lockedTurns = action.turns;
       events.push({ type: "lock", turns: action.turns, playerHp, enemyHp, block, enemyBlock });
@@ -447,6 +536,18 @@ export function resolveEndTurn(
     } else if (action.type === "block") {
       enemyBlock += action.amount;
       events.push({ type: "armor", amount: action.amount, playerHp, enemyHp, block, enemyBlock });
+    } else if (action.type === "corrupt_working_dir") {
+      const corrupted = corruptWorkingDir(git);
+      git = corrupted.git;
+      events.push({ type: "corrupt", files: corrupted.files, git, playerHp, enemyHp, block, enemyBlock });
+    } else if (action.type === "curse_commit") {
+      const cursed = curseCommit(git);
+      git = cursed.git;
+      events.push({ type: "hex", commit: cursed.commit, git, playerHp, enemyHp, block, enemyBlock });
+    } else if (action.type === "curse_remote") {
+      const forced = curseRemote(git, "curse");
+      git = forced.git;
+      events.push({ type: "forced", commit: forced.commit, git, playerHp, enemyHp, block, enemyBlock });
     } else {
       const injected =
         action.type === "inject_staged"
@@ -461,7 +562,7 @@ export function resolveEndTurn(
   const { supply } = encounter;
   const draw = supply[(combat.turn - 1) % supply.length];
   const drawn = draw.slice(0, Math.max(0, workingDirCap(combat.player) - dirtyFiles(git).length));
-  git = injectFiles(git, drawn).git;
+  git = clearBoosts(injectFiles(git, drawn).git);
 
   const next = withTotals(combat, {
     playerHp,
@@ -488,6 +589,8 @@ export function resolveEndTurn(
       enraged,
       patternStart,
       energy: MAX_ENERGY,
+      revived,
+      refundUsed: false,
       enemy: { ...next.enemy, intent: turnPattern[(turn - patternStart) % turnPattern.length] },
     },
   };

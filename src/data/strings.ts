@@ -35,10 +35,10 @@ export const strings = {
     notGit: (cmd: string) => `"${cmd}" không phải lệnh Git.`,
     notGitHint: "Lệnh bắt đầu bằng git, hoặc gõ end để qua lượt.",
     missingVerb: "Bạn muốn git làm gì? Lệnh còn thiếu hành động.",
-    missingVerbHint: (chapter: number, branching: boolean) =>
+    missingVerbHint: (chapter: number, branching: boolean, timeTravel: boolean) =>
       `Chương ${chapter} có: status, add, commit, push, restore, restore --staged${
         branching ? ", switch, merge" : ""
-      }`,
+      }${timeTravel ? ", stash, stash pop, reset --soft, revert" : ""}`,
     unknownVerb: (verb: string, chapter: number) =>
       `"git ${verb}" chưa mở khóa ở Chương ${chapter} (hoặc bị gõ sai).`,
     unsupportedFlag: (cmd: string, flag: string) => `"${cmd}" chưa hỗ trợ tùy chọn "${flag}".`,
@@ -77,6 +77,46 @@ export const strings = {
     pushOffMain: (b: string) => `Bạn đang ở "${b}". Game chỉ push main.`,
     pushOffMainHint: "git switch main, git merge nhánh đó, rồi git push.",
     pushNothingMergeHint: (b: string) => `Commit đang nằm trên nhánh ${b}: git switch main, rồi git merge ${b}`,
+
+    stashed: (f: string) => `Đã cất vào Stash Vault: ${f}`,
+    stashLeftovers: "git stash chỉ cất file tốt. File rác và file độc ở lại.",
+    stashNothing: "Không có file tốt nào để cất.",
+    stashHint: "Cú pháp: git stash để cất, git stash pop để lấy lại.",
+    stashUnknown: (x: string) => `"git stash ${x}" không có trong game.`,
+    popped: (f: string) => `Đã lấy lại từ Stash Vault: ${f}`,
+    popBonus: (n: number) => `Vũ khí vừa lấy lại được +${n} ATK nếu bạn commit nó ngay trong lượt này.`,
+    popEmpty: "Stash Vault đang trống.",
+    popEmptyHint: "Cất file trước bằng git stash.",
+
+    resetForm: "Game chỉ có một dạng reset: git reset --soft HEAD~1",
+    resetHard: "git reset --hard xóa luôn thay đổi của bạn nên game đã chặn lại.",
+    resetHint: "Dùng --soft để gỡ commit mà vẫn giữ file trong Staging Area.",
+    resetNothing: "Không có commit nào chưa push để gỡ trên nhánh này.",
+    resetNothingHint: "Commit đã push thì không reset. Muốn đảo ngược nó, dùng git revert.",
+    resetOtherBranchHint: (b: string) => `Commit bị nguyền nằm trên nhánh ${b}: git switch ${b} trước.`,
+    resetShared: (b: string) => `Nhánh ${b} đã viết tiếp lên commit này nên game không cho gỡ.`,
+    resetSharedHint: "Gỡ từ nhánh đó, hoặc giữ commit lại.",
+    resetNoRoom: "Staging Area không đủ chỗ để nhận lại file của commit.",
+    resetNoRoomHint: "Commit hoặc git restore --staged bớt file trước.",
+    reset: (id: string, f: string) => `Đã gỡ commit ${id}. File quay về Staging Area: ${f}`,
+    resetMerge: (id: string) => `Đã gỡ merge ${id}. Commit của nhánh vẫn nằm trên nhánh đó.`,
+    resetCurse: "Lời nguyền đi theo commit đã gỡ: file còn nguyên vẹn.",
+
+    revertForm: "git revert cần biết đảo ngược commit nào.",
+    revertHint: (id?: string) => `Thử: git revert HEAD${id ? ` hoặc git revert ${id}` : ""}`,
+    revertNothing: "Không có commit bị nguyền nào trên origin/main để revert.",
+    revertNothingHint: "Commit chưa push thì dùng git reset --soft HEAD~1.",
+    revertHeadIsLocal: (id: string) => `HEAD đang là commit của bạn. Commit bị nguyền là ${id}.`,
+    revertUnknown: (ref: string) => `"${ref}" không phải commit bị nguyền.`,
+    reverted: (id: string, target: string) => `[main ${id}] Revert ${target}: đã lên origin/main, gỡ mọi lời nguyền.`,
+    revertHeals: (n: number) => `Commit đảo ngược hồi cho bạn tối đa ${n} HP.`,
+
+    statusStash: (f: string) => `Stash Vault đang giữ: ${f}`,
+    statusCurse: (n: number, id: string) =>
+      `origin/main bị nguyền (${id}): mất ${n} HP mỗi lượt. Gỡ bằng git revert.`,
+    statusCursedCommit: "Commit chưa push đang bị nguyền. Gỡ bằng git reset --soft HEAD~1.",
+    statusHexed: "Một lời nguyền đang chờ: commit kế tiếp sẽ bị nguyền.",
+    committedCursed: "Commit này BỊ NGUYỀN! Đừng push: hãy git reset --soft HEAD~1 rồi commit lại.",
 
     noEnergy: "Hết Energy! Hãy bấm [Qua lượt] (hoặc gõ end).",
     notEnoughEnergy: (cost: number, energy: number) =>
@@ -170,6 +210,12 @@ export const strings = {
     backToMerge: "Nhánh phụ có commit chờ sẵn. Quay về main để merge (0 Energy).",
     merge: "Gộp nhánh vào main. Commit được merge sẽ có Merge Burst khi push.",
     pushBurst: "Merge Burst đã sẵn sàng. Push để gây thêm 40% sát thương.",
+    revert: "origin/main đang bị nguyền và cắn máu bạn mỗi lượt. Commit đã push thì đảo ngược bằng revert.",
+    reset: "Commit chưa push mới nhất bị nguyền. Gỡ nó ra, file vẫn còn nguyên trong Staging Area.",
+    resetBranch: "Commit bị nguyền nằm trên nhánh khác. Chuyển sang đó trước (0 Energy).",
+    resetRoom: "Cần dọn chỗ trong Staging Area để nhận lại file của commit bị nguyền.",
+    stash: "Kẻ địch sắp làm hỏng Working Directory. Cất file tốt vào Stash Vault trước khi qua lượt.",
+    pop: "Nguy hiểm đã qua. Lấy file từ Stash Vault ra: vũ khí commit ngay trong lượt này được cộng thêm ATK.",
     end: "Bạn đã hết Energy. Commit chưa push vẫn được giữ lại, lượt sau push chung để lấy Combo.",
     endIdle: "Không còn việc gì đáng tốn Energy ở lượt này. Hãy qua lượt.",
     lethal: "Các commit đang chờ đủ sức hạ gục kẻ địch. Push ngay!",
@@ -330,6 +376,21 @@ export const strings = {
     legendClean: "sạch",
     legendTrash: "lẫn rác",
     legendPoison: "nhiễm độc",
+    stashVault: "Stash",
+    stashVaultTitle: (files: string) =>
+      files ? `Stash Vault, an toàn trước mọi phá hoại: ${files}` : "Stash Vault: trống. Cất file tốt bằng git stash.",
+    stashVaultCount: (n: number) => `Stash Vault đang giữ ${n} file`,
+    curseTag: (damage: number) => `Lời nguyền -${damage} HP/lượt`,
+    hexTag: "Commit kế tiếp bị nguyền",
+    cursed: (damage: number) => `LỜI NGUYỀN -${damage}`,
+    hexed: "BỊ NGUYỀN!",
+    forced: "FORCE PUSH!",
+    corrupted: (n: number) => (n ? `${n} file bị phá` : "Trượt!"),
+    revived: (n: number) => `HỒI SINH +${n} HP`,
+    popBonus: (n: number) => `+${n} ATK`,
+    stashedFloat: (n: number) => `STASH ${n}`,
+    resetFloat: "RESET",
+    refunded: (n: number) => `+${n}⚡`,
   },
 
   terminal: {
@@ -358,6 +419,16 @@ export const strings = {
       `${enemy} lén nhét vào Staging Area: ${files}. Kiểm tra trước khi commit!`,
     enemyArmor: (enemy: string, n: number) => `${enemy} bồi thêm ${n} giáp.`,
     armorHit: (n: number) => `Giáp địch chặn ${n}.`,
+    curse: (damage: number, stacks: number) => `Lời nguyền trên origin/main (x${stacks}) gặm mất ${damage} HP.`,
+    corrupt: (enemy: string, files: string) =>
+      files
+        ? `${enemy} làm hỏng Working Directory: ${files}`
+        : `${enemy} đánh vào Working Directory nhưng không trúng file nào.`,
+    hex: (enemy: string, id?: string) =>
+      id ? `${enemy} nguyền commit ${id}!` : `${enemy} giăng lời nguyền: commit kế tiếp sẽ dính.`,
+    forced: (enemy: string, id: string) => `${enemy} ép commit bị nguyền ${id} lên origin/main!`,
+    revive: (n: number) => `Bản Sao Lưu kích hoạt: hồi sinh với ${n} HP.`,
+    refund: (n: number) => `Phím Ctrl+Z hoàn lại ${n} Energy.`,
     armorBroken: (enemy: string) => `Merge Burst đập vỡ giáp của ${enemy}!`,
     lockRecoil: (n: number) => `main đang bị khóa! Commit thẳng vào main, bạn bị phản đòn ${n} HP.`,
     guard: (n: number) => `Code ổn định trên main che cho bạn: +${n} giáp.`,
@@ -382,6 +453,10 @@ export const strings = {
     pushTitle: "Đẩy mọi commit đang chờ rồi kết thúc lượt ngay. Energy còn lại sẽ mất.",
     restore: "Dọn rác, độc",
     unstage: "Gỡ khỏi Staging",
+    stash: "Cất file tốt",
+    pop: "Lấy lại file",
+    reset: "Gỡ commit cuối",
+    revert: "Đảo lời nguyền",
     lockedMain: "main khóa: -15 HP",
     switch: (b: string) => `Tạo nhánh ${b}`,
     merge: (b: string) => `Gộp ${b} vào main`,
@@ -437,6 +512,18 @@ export const strings = {
       "Conflict: giữ nhánh mới để có Burst, hoặc giữ main để bỏ Burst và nhận 12 giáp.",
       "Game chỉ push main. Commit trên nhánh phụ phải merge trước.",
     ],
+    timeRows: [
+      ["git stash", "Cất thay đổi dang dở sang một bên. Trong game: 1 Energy, chỉ cất file tốt."],
+      ["git stash pop", "Lấy lần cất gần nhất ra. Trong game: vũ khí commit ngay lượt đó được +5 ATK."],
+      ["git reset --soft HEAD~1", "Gỡ commit mới nhất chưa push, file quay về Staging Area."],
+      ["git revert HEAD", "Tạo commit đảo ngược, không sửa lịch sử đã push. Trong game: gỡ lời nguyền và hồi 12 HP."],
+    ],
+    timeRules: [
+      "Commit bị nguyền cũng như commit nhiễm độc: phải reset trước khi push.",
+      "Mỗi commit bị nguyền trên origin/main gây 8 sát thương xuyên giáp mỗi lượt cho đến khi bạn revert.",
+    ],
+    timeRealGit:
+      "Git thật: git stash cất mọi thay đổi đang theo dõi, và git revert chỉ tạo commit ở máy bạn, phải git push nó lên.",
     branchRealGit:
       "Git thật sẽ fast-forward nếu main chưa đổi; game luôn tạo merge commit (như --no-ff). Khi conflict lúc đang ở main, --ours của Git thật là main và --theirs là nhánh được gộp, ngược với tên trong game, và bạn sửa file rồi git add, git commit.",
     rulesTitle: "Luật chiến đấu",

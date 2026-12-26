@@ -7,6 +7,7 @@ import {
   SHIELD_BLOCK,
   STAGING_CAP,
   branchCost,
+  hasFreeStash,
   incomingDamage,
   isCombo,
   resolvePush,
@@ -17,12 +18,16 @@ import {
   type GitState,
   MAIN,
   dirtyFiles,
+  headCommitId,
   isRestorable,
+  isUseful,
+  localCommits,
   mergeBranch,
   sideBranches,
   unmergedCommits,
   unpushedCommits,
 } from "./gitSimulator";
+import { activeCurses, resetSoft, stashedFiles } from "./timeTravel";
 
 export interface Hint {
   concept: string;
@@ -62,11 +67,48 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
       : { concept: t.resolveOurs, command: "resolve ours" };
   }
 
-  if (energy < 1) return { concept: t.end, command: "end" };
+  // Only Chapter 3 enemies do any of this, so earlier chapters never reach these hints.
+  const { intent } = combat.enemy;
+  const corrupting = intent.actions.some((a) => a.type === "corrupt_working_dir");
+  const exposed = corrupting && git.workingDir.some(isUseful);
+  const stash: Hint = { concept: t.stash, command: "git stash" };
+  // A free stash still works with no Energy left.
+  if (energy < 1) return exposed && hasFreeStash(player) ? stash : { concept: t.end, command: "end" };
 
   const waiting = unpushedCommits(git);
   const preview = resolvePush(combat, waiting, options).combat;
   if (waiting.length && preview.status === "won") return push(t.lethal);
+
+  const cursed = activeCurses(git).at(-1);
+  if (cursed) {
+    const ref = headCommitId(git) === cursed.id ? "HEAD" : cursed.id;
+    return { concept: t.revert, command: `git revert ${ref}` };
+  }
+  const hexed = localCommits(git).findLast((c) => c.curse);
+  if (hexed) {
+    if (hexed.branch !== git.HEAD) {
+      return { concept: t.resetBranch, command: `git switch ${hexed.branch}` };
+    }
+    const undone = resetSoft(git);
+    if (undone.commit) {
+      return undone.git.stagingArea.length <= STAGING_CAP
+        ? { concept: t.reset, command: "git reset --soft HEAD~1" }
+        : { concept: t.resetRoom, command: `git restore --staged ${git.stagingArea[0].name}` };
+    }
+  }
+  const stashCost = hasFreeStash(player) ? 0 : 1;
+  if (exposed && energy >= stashCost) {
+    // Attack first with the Energy to spare, but stash before anything that ends the turn.
+    const calm = { ...intent, actions: intent.actions.filter((a) => a.type !== "corrupt_working_dir") };
+    const spare: CombatState = { ...combat, energy: energy - stashCost, enemy: { ...combat.enemy, intent: calm } };
+    const first = spare.energy ? getHint(git, spare, options) : undefined;
+    return first && /^git (add|commit|restore) /.test(first.command) ? first : stash;
+  }
+  // Popping is only worth it with the Energy left to add and commit what comes back.
+  const armed = [...git.workingDir, ...git.stagingArea].some((f) => f.status === "weapon");
+  if (!corrupting && !armed && energy >= MAX_ENERGY && stashedFiles(git).length) {
+    return { concept: t.pop, command: "git stash pop" };
+  }
 
   const threatened = incomingDamage(combat) > block;
   const blockWaiting = preview.block > block;

@@ -19,6 +19,6 @@ const STATS: Record<Exclude<FileStatus, "weapon">, string> = {
   poisoned: t.poisoned(POISON_DAMAGE),
 };
 
-/** What a file does, as a short label such as `15 DMG`. Weapons hit with the hero's `atk`. */
-export const fileStat = (status: FileStatus, atk = BASE_ATK) =>
-  status === "weapon" ? t.weapon(atk) : STATS[status];
+/** What a file does, as a short label such as `15 DMG`. Weapons hit with the hero's `atk`, plus `boost`. */
+export const fileStat = (status: FileStatus, atk = BASE_ATK, boost = 0) =>
+  status === "weapon" ? t.weapon(atk + boost) : STATS[status];

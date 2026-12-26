@@ -2,7 +2,8 @@ import { MotionConfig } from "framer-motion";
 import { useEffect } from "react";
 import { preloadSprites } from "@/components/ui/Sprite";
 import { workingDirCap } from "@/engine/combatEngine";
-import { useGameStore } from "@/store/gameStore";
+import { canTimeTravel } from "@/engine/commandParser";
+import { commandRules, useGameStore } from "@/store/gameStore";
 import { BattleStage } from "./BattleStage";
 import { CommandCenter } from "./CommandCenter";
 import { CommitGraph } from "./CommitGraph";
@@ -28,6 +29,7 @@ export function CombatArena() {
             statusTick={battle.statusTick}
             atk={battle.combat.player.atk}
             capacity={workingDirCap(battle.combat.player)}
+            timeTravel={canTimeTravel(commandRules(battle))}
           />
           <CommitGraph battle={battle} />
           <ConflictCard battle={battle} />
