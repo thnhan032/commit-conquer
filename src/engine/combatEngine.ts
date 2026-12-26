@@ -15,7 +15,7 @@ export const BASE_HP = 100;
 export const MAX_ENERGY = 3;
 export const SHIELD_BLOCK = 12;
 export const HEAL_AMOUNT = 10;
-/** Applied once per commit, however many buff files it holds. */
+/** Each buff file boosts one attack file of its commit; no attack is boosted twice. */
 export const BUFF_MULTIPLIER = 2;
 export const POISON_RECOIL = 15;
 /** Per poisoned file still in the Working Directory when the turn ends. Ignores block. */
@@ -25,6 +25,8 @@ export const COMBO_COMMITS = 2;
 export const COMBO_MULTIPLIER = 1.5;
 /** New files are only drawn up to this many changes in total, trash and poison included. */
 export const WORKING_DIR_CAP = 6;
+/** Files one commit can hold. Small commits are the point: one idea each. */
+export const STAGING_CAP = 3;
 /** Flat price of `git restore .`, however many files it cleans. */
 export const RESTORE_ALL_COST = 2;
 /** Extra damage on clean commits pushed by typing instead of clicking. */
@@ -158,7 +160,9 @@ export function commitEffect(
   const trashFactor = 0.5 ** count("trash");
   const comboFactor = combo ? COMBO_MULTIPLIER : 1;
 
-  let damage = attacks * player.atk * (count("buff") ? BUFF_MULTIPLIER : 1);
+  // Every attack file deals the same base damage, so which one is boosted does not matter.
+  const boosted = Math.min(count("buff"), attacks);
+  let damage = (attacks + boosted * (BUFF_MULTIPLIER - 1)) * player.atk;
   if (clean && attacks) damage += cleanCommitBonus(player);
   if (clean && cli) damage *= 1 + CLI_BONUS;
   return {
@@ -168,7 +172,10 @@ export function commitEffect(
   };
 }
 
-/** Resolve commits in order; stops as soon as either side drops to 0 HP. */
+/**
+ * Resolve commits in order; stops as soon as either side drops to 0 HP.
+ * A push is a finisher: whatever Energy is left is lost, so the turn is over.
+ */
 export function resolvePush(
   combat: CombatState,
   commits: Commit[],
@@ -199,7 +206,8 @@ export function resolvePush(
     else if (playerHp === 0) status = "lost";
     if (status !== "ongoing") break;
   }
-  return { combat: withTotals(combat, { playerHp, enemyHp, block, status }), events };
+  const next = withTotals(combat, { playerHp, enemyHp, block, status });
+  return { combat: commits.length ? { ...next, energy: 0 } : next, events };
 }
 
 /** Poison bites and spreads, the enemy acts on its telegraphed intent, then a new player turn starts. */

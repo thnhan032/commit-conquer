@@ -71,6 +71,12 @@ export const strings = {
     noSuchFile: (f: string) => `Không tìm thấy "${f}" trong Working Directory.`,
     noSuchFileHint: "Gõ git status để xem đúng tên file, hoặc nhấn Tab để tự điền.",
     didYouMean: (f: string) => `Có phải ý bạn là "${f}"?`,
+    stagingFull: (cap: number) =>
+      `Staging Area đã đầy (${cap}/${cap})! Hãy git commit gọn gàng theo chuẩn Atomic Commit trước khi add thêm.`,
+    stagingRoom: (room: number, cap: number) =>
+      `Staging Area chỉ còn ${room} chỗ (tối đa ${cap} file mỗi commit). Hãy add ít file hơn.`,
+    stagedPartly: (n: number, total: number, cap: number) =>
+      `Chỉ stage được ${n}/${total} file vì Staging Area chứa tối đa ${cap}.`,
     staged: (f: string) => `Đã đưa vào Staging Area: ${f}`,
     stagedPoison: "Cẩn thận: bạn vừa stage file nhiễm độc! Commit chứa nó sẽ phản đòn.",
     stagedTrash: "Bạn vừa stage cả file rác. Mỗi file rác làm giảm 50% hiệu lực commit.",
@@ -115,13 +121,13 @@ export const strings = {
     endIdle: "Không còn việc gì đáng tốn Energy ở lượt này. Hãy qua lượt.",
     lethal: "Các commit đang chờ đủ sức hạ gục kẻ địch. Push ngay!",
     pushBlock: "Kẻ địch sắp đánh. Giáp chỉ có tác dụng sau khi push, nên hãy push trước khi qua lượt.",
-    pushCombo: "Bạn có từ 2 commit sạch đang chờ. Push cùng lúc để kích hoạt PUSH COMBO x1.5!",
-    push: "Không còn gì để thêm. Push để commit có hiệu lực.",
+    pushCombo: "Bạn có từ 2 commit sạch đang chờ. Push cùng lúc để kích hoạt PUSH COMBO x1.5! Push xong là hết lượt.",
+    push: "Không còn gì để thêm. Push để commit có hiệu lực và kết thúc lượt.",
     commit: "Đóng gói Staging Area thành một commit (1 Energy).",
     commitDirty:
       "Staging Area đang lẫn file xấu và Chương 1 chưa có lệnh gỡ ra. Commit rồi chịu phạt, hoặc bấm Rewind.",
-    pairBuff: "File cường hóa nhân đôi sát thương của các file tấn công trong CÙNG commit. Stage chung chúng.",
-    addShield: "Kẻ địch sắp tấn công. Mất 3 Energy để add, commit và push một file Giáp trước khi qua lượt.",
+    pairBuff: "File cường hóa nhân đôi sát thương của 1 vũ khí mạnh nhất trong CÙNG commit. Stage chung chúng.",
+    addShield: "Kẻ địch sắp tấn công. Dùng đủ 3 Energy để add, commit rồi push một file Giáp. Push xong là hết lượt.",
     addHeal: "Máu đang thấp. Dùng file hồi máu.",
     addAttack: "Thêm một file tấn công. Commit của lượt này có thể để dành, push chung sau để lấy Combo.",
     addAny: "Chuẩn bị thêm một commit cho lần push tới.",
@@ -202,6 +208,9 @@ export const strings = {
     pierced: (n: number) => `-${n} ĐỘC XUYÊN GIÁP!`,
     restoreAll: (cost: number) => `Dọn tất cả (${cost}⚡)`,
     capacityTitle: "Rác và độc cũng chiếm chỗ. Đầy thì không nhận thêm file mới.",
+    stagingCapacityTitle: "Atomic Commit: mỗi commit tối đa 3 file. Commit để có chỗ trống.",
+    buffInfo: (n: number) =>
+      `⚡ x${n} sát thương cho 1 vũ khí mạnh nhất trong commit. Mỗi file cường hóa chỉ áp dụng cho 1 vũ khí.`,
     poisonWarning: (n: number) =>
       `Nguy hiểm! Để lại khi qua lượt: ${n} sát thương xuyên giáp và lây sang 1 file sạch.`,
     trashWarning: "Rác chiếm chỗ trong Working Directory và giảm 50% hiệu lực commit.",
@@ -242,7 +251,7 @@ export const strings = {
       blocked
         ? `${enemy} tấn công: giáp chặn ${blocked}, bạn mất ${lost} HP.`
         : `${enemy} tấn công, bạn mất ${lost} HP.`,
-    autoEnd: "Đã dùng hết Energy, tự động qua lượt.",
+    autoEnd: "git push kết thúc lượt. Energy còn lại bị bỏ.",
     enemyInject: (enemy: string, files: string) => `${enemy} thả vào Working Directory: ${files}`,
     newTurn: (n: number, missed: number) =>
       missed
@@ -256,7 +265,8 @@ export const strings = {
     status: "Xem tình trạng",
     add: "Chọn file",
     commit: "Đúc đòn đánh",
-    push: "Tung chiêu",
+    push: "Tung chiêu & Hết lượt",
+    pushTitle: "Đẩy mọi commit đang chờ rồi kết thúc lượt ngay. Energy còn lại sẽ mất.",
     restore: "Dọn rác, độc",
     pickTarget: "Chọn file · Esc",
     cost: (n: number) => `Tốn ${n} Energy`,
@@ -291,17 +301,20 @@ export const strings = {
     rows: [
       ["git status", "Xem file nào đã đổi, file nào đã stage."],
       ["git add <file>", "Stage một file. Nên dùng khi repo lẫn file rác."],
-      ["git add .", "Stage tất cả, kể cả file rác và file nhiễm độc!"],
+      ["git add .", "Stage tất cả, kể cả file rác và file nhiễm độc! Trong game: tối đa 3 file."],
       ['git commit -m "..."', "Đóng gói Staging Area thành một commit."],
-      ["git push", "Đẩy commit lên origin/main. Trong game: mọi commit đang chờ có hiệu lực."],
+      ["git push", "Đẩy commit lên origin/main. Trong game: mọi commit đang chờ có hiệu lực, rồi hết lượt."],
       ["git restore <file>", "Bỏ thay đổi chưa stage của một file."],
       ["git restore .", "Bỏ mọi thay đổi chưa stage. Trong game: chỉ dọn rác và độc."],
     ],
     rulesTitle: "Luật chiến đấu",
     rules: [
       "Mỗi lượt có 3 Energy. status miễn phí; commit và push tốn 1; add và restore tốn 1 cho mỗi file.",
-      "File tấn công gây 15 sát thương, giáp chặn 12, hồi máu 10, cường hóa x2 đòn đánh trong cùng commit.",
+      "File tấn công gây 15 sát thương, giáp chặn 12, hồi máu 10.",
+      "Mỗi file cường hóa x2 sát thương cho 1 vũ khí mạnh nhất trong cùng commit, không cộng dồn lên một vũ khí.",
+      "Atomic Commit: Staging Area chứa tối đa 3 file, nên hãy commit nhỏ và gọn.",
       "Giáp chỉ có sau khi push và mất khi sang lượt mới.",
+      "git push là đòn kết liễu lượt: Energy còn lại bị bỏ. Hãy add và commit trước, push sau cùng.",
       "Push từ 2 commit sạch trở lên cùng lúc: COMBO x1.5 sát thương và giáp.",
       "Khi qua lượt, mỗi file nhiễm độc còn trong Working Directory gây 10 sát thương xuyên giáp, và độc lây sang 1 file sạch.",
       "Working Directory chứa tối đa 6 file. Rác và độc chiếm chỗ nên bạn nhận được ít file mới hơn.",

@@ -1,6 +1,6 @@
 import { fileStat } from "@/data/fileStats";
 import { strings } from "@/data/strings";
-import { RESTORE_ALL_COST } from "./combatEngine";
+import { RESTORE_ALL_COST, STAGING_CAP } from "./combatEngine";
 import {
   type Commit,
   type GameFile,
@@ -184,13 +184,21 @@ function runAdd(git: GitState, args: string[]): CommandResult {
   const flag = args.find((a) => a.startsWith("-"));
   if (flag) return fail(t.unsupportedFlag("git add", flag), t.addNothingHint);
   const all = args.includes(".");
-  const names = all ? dirtyFiles(git).map((f) => f.name) : [...new Set(args)];
-  if (!names.length) return fail(t.addDotEmpty, t.addDotEmptyHint);
-  const bad = findBadPath(git, names, "add");
+  const wanted = all ? dirtyFiles(git).map((f) => f.name) : [...new Set(args)];
+  if (!wanted.length) return fail(t.addDotEmpty, t.addDotEmptyHint);
+  const bad = findBadPath(git, wanted, "add");
   if (bad) return bad;
+  const room = STAGING_CAP - git.stagingArea.length;
+  if (room <= 0) return fail(t.stagingFull(STAGING_CAP));
+  if (!all && wanted.length > room) return fail(t.stagingRoom(room, STAGING_CAP));
+  // `git add .` takes what fits and leaves the rest.
+  const names = wanted.slice(0, room);
 
   const staged = git.workingDir.filter((f) => names.includes(f.name));
   const lines = [line(t.staged(names.join(", ")), "success")];
+  if (names.length < wanted.length) {
+    lines.push(line(t.stagedPartly(names.length, wanted.length, STAGING_CAP), "hint"));
+  }
   if (staged.some((f) => f.status === "poisoned")) lines.push(line(t.stagedPoison, "poison"));
   if (staged.some((f) => f.status === "trash")) lines.push(line(t.stagedTrash, "trash"));
   return { ok: true, verb: "add", git: stageFiles(git, names), lines, cost: names.length };

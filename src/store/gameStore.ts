@@ -11,6 +11,7 @@ import {
   createCombat,
   createPlayer,
   COMBO_MULTIPLIER,
+  STAGING_CAP,
   resolveEndTurn,
   resolvePush,
 } from "@/engine/combatEngine";
@@ -141,6 +142,8 @@ const IDLE: Omit<Fx, "key"> = { hero: "idle", enemy: "idle" };
 /** As long as the attack pose lasts. */
 const WINDUP_MS = 350;
 const IMPACT_MS = 700;
+/** Lets the player see their push land before the enemy moves. */
+const HANDOFF_MS = 500;
 const LOG_LIMIT = 200;
 
 let nextId = 1;
@@ -380,13 +383,14 @@ const createGame: StateCreator<GameStore> = (set, get) => {
   }
 
   async function playPush({ combat, events }: ReturnType<typeof resolvePush>) {
-    if (!(await playEvents(get().battle!.id, events))) return;
+    const battleId = get().battle!.id;
+    if (!(await playEvents(battleId, events))) return;
     if (combat.status !== "ongoing") return finishBattle(combat);
-    if (combat.energy < 1) {
-      get().print([{ text: strings.terminal.autoEnd, tone: "info" }]);
-      return playEndTurn();
-    }
-    patchBattle(() => ({ combat, phase: "player", fx: { ...IDLE, key: nextId++ } }));
+    // The push used up the turn: empty the Energy orbs, pause, then hand over.
+    patchBattle(() => ({ combat }));
+    get().print([{ text: strings.terminal.autoEnd, tone: "info" }]);
+    await wait(HANDOFF_MS);
+    if (get().battle?.id === battleId) await playEndTurn();
   }
 
   async function playEndTurn() {
@@ -503,8 +507,11 @@ const createGame: StateCreator<GameStore> = (set, get) => {
       const { battle, targeting, runCommand } = get();
       if (battle?.phase !== "player") return;
       if (targeting === verb) return set({ targeting: null });
-      // No energy or nothing to click: run the command anyway so the player is told why.
-      if (battle.combat.energy < 1 || !battle.git.workingDir.some((f) => isValidTarget(verb, f))) {
+      const { git, combat } = battle;
+      const stagingFull = verb === "add" && git.stagingArea.length >= STAGING_CAP;
+      const hasTarget = git.workingDir.some((f) => isValidTarget(verb, f));
+      // The pick could not succeed: run the command anyway so the player is told why.
+      if (combat.energy < 1 || stagingFull || !hasTarget) {
         void runCommand(`git ${verb} .`);
         return;
       }

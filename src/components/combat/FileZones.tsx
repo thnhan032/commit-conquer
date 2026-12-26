@@ -4,7 +4,13 @@ import type { ReactNode } from "react";
 import { FileFlash } from "@/components/combat/Vfx";
 import { fileStat } from "@/data/fileStats";
 import { strings } from "@/data/strings";
-import { POISON_DAMAGE, RESTORE_ALL_COST, WORKING_DIR_CAP } from "@/engine/combatEngine";
+import {
+  BUFF_MULTIPLIER,
+  POISON_DAMAGE,
+  RESTORE_ALL_COST,
+  STAGING_CAP,
+  WORKING_DIR_CAP,
+} from "@/engine/combatEngine";
 import { isValidTarget, useGameStore } from "@/store/gameStore";
 import { type GameFile, type GitState, dirtyFiles, isRestorable } from "@/engine/gitSimulator";
 
@@ -28,6 +34,7 @@ export function FileZones({ git, statusTick }: { git: GitState; statusTick: numb
           title={t.workingDir}
           icon={<FolderOpen className="size-4 text-amber-300" aria-hidden />}
           capacity={WORKING_DIR_CAP}
+          capacityTitle={t.capacityTitle}
           files={dirtyFiles(git)}
           empty={t.workingEmpty}
           targetable
@@ -36,6 +43,8 @@ export function FileZones({ git, statusTick }: { git: GitState; statusTick: numb
         <Zone
           title={t.staging}
           icon={<Layers className="size-4 text-sky-300" aria-hidden />}
+          capacity={STAGING_CAP}
+          capacityTitle={t.stagingCapacityTitle}
           files={git.stagingArea}
           empty={t.stagingEmpty}
           statusTick={statusTick}
@@ -49,7 +58,8 @@ interface ZoneProps {
   title: string;
   icon: ReactNode;
   /** Shows a counter that warns when the zone is full. */
-  capacity?: number;
+  capacity: number;
+  capacityTitle: string;
   files: GameFile[];
   empty: string;
   statusTick: number;
@@ -57,26 +67,33 @@ interface ZoneProps {
   targetable?: boolean;
 }
 
-function Zone({ title, icon, capacity, files, empty, statusTick, targetable = false }: ZoneProps) {
+function Zone({
+  title,
+  icon,
+  capacity,
+  capacityTitle,
+  files,
+  empty,
+  statusTick,
+  targetable = false,
+}: ZoneProps) {
   return (
     <section aria-label={title} className="flex min-h-0 flex-col">
       <h2 className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap border-b border-slate-800 px-2.5 text-xs font-bold text-slate-200">
         {icon}
         {title}
-        {capacity !== undefined && (
-          <span
-            title={t.capacityTitle}
-            className={`tabular-nums ${
-              files.length > capacity
-                ? "bg-red-600 px-1 text-white"
-                : files.length === capacity
-                  ? "bg-amber-400 px-1 text-slate-950"
-                  : "text-slate-400"
-            }`}
-          >
-            ({files.length}/{capacity})
-          </span>
-        )}
+        <span
+          title={capacityTitle}
+          className={`tabular-nums ${
+            files.length > capacity
+              ? "bg-red-600 px-1 text-white"
+              : files.length === capacity
+                ? "bg-amber-400 px-1 text-slate-950"
+                : "text-slate-400"
+          }`}
+        >
+          ({files.length}/{capacity})
+        </span>
       </h2>
       {targetable && <RestoreAllButton files={files} />}
       {/* Only clip when scrolling is needed, so cards can fly between the two zones. */}
@@ -116,8 +133,9 @@ function RestoreAllButton({ files }: { files: GameFile[] }) {
   );
 }
 
-/** Explains why a bad file should not be left alone. */
-function warningFor(file: GameFile): string | undefined {
+/** What the player cannot tell from the card alone. */
+function noteFor(file: GameFile): string | undefined {
+  if (file.status === "buff") return t.buffInfo(BUFF_MULTIPLIER);
   if (file.status === "trash") return t.trashWarning;
   if (file.status !== "poisoned") return undefined;
   const warning = t.poisonWarning(POISON_DAMAGE);
@@ -137,6 +155,7 @@ function FileCard({ file, statusTick, targetable }: FileCardProps) {
   const runCommand = useGameStore((s) => s.runCommand);
   const isTarget = targeting !== null && isValidTarget(targeting, file);
   const { style, Icon } = CARD[file.status];
+  const note = noteFor(file);
   // Only Working Directory cards react, so a card does not replay it after moving to Staging.
   const flash = useGameStore((s) => {
     const fx = s.battle?.fx;
@@ -147,7 +166,7 @@ function FileCard({ file, statusTick, targetable }: FileCardProps) {
   const vanishing = flash === "cleansed" && isRestorable(file);
   return (
     <motion.li
-      title={warningFor(file)}
+      title={`${file.name} (${strings.fileTag[file.status]})${note ? `\n${note}` : ""}`}
       layout
       layoutId={file.id}
       initial={{ opacity: 0, scale: 0.8 }}
@@ -185,7 +204,7 @@ function FileCard({ file, statusTick, targetable }: FileCardProps) {
             className={`size-4 shrink-0 ${file.status === "poisoned" ? "text-amber-300" : ""}`}
             aria-hidden
           />
-          <span className="min-w-0 flex-1 truncate" title={`${file.name} (${strings.fileTag[file.status]})`}>
+          <span className="min-w-0 flex-1 truncate">
             {file.name}
           </span>
           <span className="shrink-0 bg-slate-950/50 px-1.5 text-[11px] font-bold leading-4">

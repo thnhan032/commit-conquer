@@ -78,8 +78,14 @@ function ActionCards({ energy, disabled }: { energy: number; disabled: boolean }
             } ${
               active
                 ? "-translate-y-1 animate-glow border-amber-400 bg-slate-700"
-                : "border-slate-700 bg-slate-800 enabled:hover:-translate-y-1 enabled:hover:border-slate-400 enabled:hover:bg-slate-700"
+                : `bg-slate-800 enabled:hover:-translate-y-1 enabled:hover:bg-slate-700 ${
+                    // Amber marks the card that ends the turn.
+                    verb === "push"
+                      ? "border-amber-600 enabled:hover:border-amber-400"
+                      : "border-slate-700 enabled:hover:border-slate-400"
+                  }`
             }`}
+            title={verb === "push" ? strings.cards.pushTitle : undefined}
           >
             <span
               title={strings.cards.cost(cost)}
@@ -92,7 +98,7 @@ function ActionCards({ energy, disabled }: { energy: number; disabled: boolean }
             </span>
             <Icon className={`size-7 shrink-0 ${color}`} aria-hidden />
             <span className="text-sm font-bold text-slate-100">git {verb}</span>
-            <span className={`max-w-full truncate text-xs ${active ? "text-amber-300" : "text-slate-400"}`}>
+            <span className={`max-w-full text-center text-xs leading-4 ${active ? "text-amber-300" : "text-slate-400"}`}>
               {active ? strings.cards.pickTarget : strings.cards[verb]}
             </span>
           </button>

@@ -44,11 +44,11 @@ const SLASH = (() => {
     const cells: (Cell & { core?: boolean })[] = [];
     for (let step = 0; step < 12; step++) {
       const t = (segment * 12 + step) / 95;
-      const angle = ((-140 + 170 * t) * Math.PI) / 180;
+      const angle = ((-115 + 135 * t) * Math.PI) / 180;
       const width = 1 + 4 * Math.sin(Math.PI * t);
       for (let inset = 0; inset <= width; inset += 0.5) {
-        const x = Math.floor(13 + (14 - inset) * Math.cos(angle));
-        const y = Math.floor(19 + (14 - inset) * Math.sin(angle));
+        const x = Math.floor(10 + (17 - inset) * Math.cos(angle));
+        const y = Math.floor(23 + (17 - inset) * Math.sin(angle));
         if (seen.has(`${x},${y}`)) continue;
         seen.add(`${x},${y}`);
         cells.push(Object.assign<Cell, { core: boolean }>([x, y], { core: inset < width / 2 }));
@@ -60,13 +60,18 @@ const SLASH = (() => {
 
 export function SlashArc() {
   return (
-    <svg viewBox="0 0 32 32" shapeRendering="crispEdges" className="h-full w-full">
+    // The hard shadow keeps the arc readable while the sprite under it flashes white.
+    <svg
+      viewBox="0 0 32 32"
+      shapeRendering="crispEdges"
+      className="h-full w-full drop-shadow-[3px_3px_0_#7c2d12]"
+    >
       {SLASH.map((cells, i) => (
         <motion.g
           key={i}
           initial={{ opacity: 0 }}
           animate={{ opacity: [0, 1, 1, 0] }}
-          transition={{ duration: 0.25, delay: i * 0.015, times: [0, 0.1, 0.6, 1] }}
+          transition={{ duration: 0.3, delay: i * 0.012, times: [0, 0.1, 0.7, 1] }}
         >
           {cells.map((cell) => (
             <rect

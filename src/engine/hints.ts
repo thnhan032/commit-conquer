@@ -2,8 +2,10 @@ import { strings } from "@/data/strings";
 import {
   type AttackOptions,
   type CombatState,
+  MAX_ENERGY,
   RESTORE_ALL_COST,
   SHIELD_BLOCK,
+  STAGING_CAP,
   WORKING_DIR_CAP,
   incomingDamage,
   isCombo,
@@ -42,7 +44,7 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
   const buff = find("buff");
   const shield = find("shield");
   if (git.stagingArea.length) {
-    if (energy >= 2 && !staged("shield")) {
+    if (energy >= 2 && git.stagingArea.length < STAGING_CAP && !staged("shield")) {
       if (staged("weapon") && !staged("buff") && buff) return add(t.pairBuff, buff.name);
       if (staged("buff") && !staged("weapon") && weapon) return add(t.pairBuff, weapon.name);
     }
@@ -75,8 +77,10 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
   if (bad.length && (total >= WORKING_DIR_CAP || (energy === 1 && total + 3 > WORKING_DIR_CAP))) {
     return { concept: t.restoreTrash, command: `git restore ${bad[0].name}` };
   }
-  if (isCombo(waiting)) return push(t.pushCombo);
-  if (threatened && blockWaiting) return push(t.pushBlock);
+  // Push ends the turn, so with a full turn left there is room to stack one more commit first.
+  const roomForMore = energy === MAX_ENERGY && weapon !== undefined;
+  if (isCombo(waiting) && !roomForMore) return push(t.pushCombo);
+  if (threatened && blockWaiting && !roomForMore) return push(t.pushBlock);
 
   const heal = find("heal");
   if (heal && player.hp < player.maxHp * LOW_HP) return add(t.addHeal, heal.name);

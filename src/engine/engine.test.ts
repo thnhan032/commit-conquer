@@ -113,7 +113,7 @@ describe("energy", () => {
     const git = createGitState(stage3.setup);
     expect(cost(git, "git status")).toBe(0);
     expect(cost(git, "git add excalibur.ts")).toBe(1);
-    expect(cost(git, "git add .")).toBe(4);
+    expect(cost(git, "git add .")).toBe(3);
     expect(cost(git, "git restore .")).toBe(2);
     // Flat price, however many files it cleans.
     const logs = ["a", "b", "c", "d"].map((n): FileSpec => ({ name: `${n}.log`, status: "trash" }));
@@ -137,6 +137,38 @@ describe("energy", () => {
   });
 });
 
+describe("staging area cap", () => {
+  const full = () => run(createGitState(stage3.setup), "git add .").git;
+
+  it("lets `git add .` fill only the free slots, and charges for those", () => {
+    const git = createGitState(stage3.setup);
+    const first = executeCommand(git, "git add .");
+    if (!first.ok) throw new Error("add failed");
+    expect(names(first.git.stagingArea)).toEqual(["excalibur.ts", "fireball.ts", "shield.ts"]);
+    expect(names(dirtyFiles(first.git))).toEqual(["temp.log"]);
+    expect(first.lines.map((l) => l.text).join(" ")).toContain("3/4 file");
+    const { git: two } = run(git, "git add shield.ts", "git add excalibur.ts");
+    const rest = executeCommand(two, "git add .");
+    expect(rest).toMatchObject({ ok: true, cost: 1 });
+  });
+
+  it("blocks adding to a full staging area, even with no energy left", () => {
+    for (const command of ["git add temp.log", "git add ."]) {
+      const r = executeCommand(full(), command, 0);
+      expect(r.ok).toBe(false);
+      expect(r.lines[0].text).toContain("Staging Area đã đầy (3/3)!");
+      expect(r.lines[0].text).toContain("Atomic Commit");
+    }
+  });
+
+  it("refuses a list that does not fit, and frees up after a commit", () => {
+    const git = createGitState(stage3.setup);
+    expect(error(git, "git add excalibur.ts fireball.ts shield.ts temp.log")).toContain("chỉ còn 3 chỗ");
+    const { git: after } = run(full(), 'git commit -m "x"', "git add temp.log");
+    expect(names(after.stagingArea)).toEqual(["temp.log"]);
+  });
+});
+
 describe("combat rules", () => {
   const file = (name: string, status: FileSpec["status"]): FileSpec => ({ name, status });
   const [atk, atk2] = [file("a.ts", "weapon"), file("b.ts", "weapon")];
@@ -152,15 +184,30 @@ describe("combat rules", () => {
   it("gives every file type its effect", () => {
     expect(effect([atk, atk2])).toEqual({ damage: 30, block: 0, heal: 0 });
     expect(effect([atk, def, heal])).toEqual({ damage: 15, block: 12, heal: 10 });
-    expect(effect([atk, atk2, buff]).damage).toBe(60);
-    expect(effect([atk, buff, file("y.ts", "buff")]).damage).toBe(30);
+    expect(effect([buff])).toEqual({ damage: 0, block: 0, heal: 0 });
+  });
+
+  it("boosts one weapon per buff and never the same weapon twice", () => {
+    const buff2 = file("y.ts", "buff");
+    expect(effect([atk, buff]).damage).toBe(30);
+    expect(effect([atk, atk2, buff]).damage).toBe(45);
+    expect(effect([atk, buff, buff2]).damage).toBe(30);
+    expect(effect([atk, atk2, buff], armed).damage).toBe(55);
+    // Beyond what staging allows, but the formula should hold: one buff per weapon.
+    const four = { ...commitOf(atk, atk2, buff) };
+    four.files = [...four.files, { id: "extra", ...buff2 }];
+    expect(commitEffect(four, player).damage).toBe(60);
+  });
+
+  it("does nothing for a buff on its own", () => {
     expect(effect([buff])).toEqual({ damage: 0, block: 0, heal: 0 });
   });
 
   it("halves everything per trash file and voids poisoned commits", () => {
-    expect(effect([atk, atk2, def, heal, junk])).toEqual({ damage: 15, block: 6, heal: 5 });
-    expect(effect([atk, atk2, junk, junk2]).damage).toBe(8);
-    expect(effect([atk, def, heal, bug])).toEqual({ damage: 0, block: 0, heal: 0 });
+    expect(effect([atk, atk2, junk]).damage).toBe(15);
+    expect(effect([def, heal, junk])).toEqual({ damage: 0, block: 6, heal: 5 });
+    expect(effect([atk, junk, junk2]).damage).toBe(4);
+    expect(effect([atk, def, bug])).toEqual({ damage: 0, block: 0, heal: 0 });
   });
 
   it("adds the relic and the CLI bonus to clean attacks only", () => {
@@ -228,6 +275,13 @@ describe("combat rules", () => {
     expect(draw(5)).toEqual({ total: 6, missed: 1 });
     expect(draw(6)).toEqual({ total: 6, missed: 2 });
     expect(draw(7)).toEqual({ total: 7, missed: 2 });
+  });
+
+  it("ends the turn with a push, forfeiting the Energy left over", () => {
+    const start = createCombat(stage1, player);
+    expect(resolvePush(start, [commitOf(atk)]).combat).toMatchObject({ energy: 0, status: "ongoing" });
+    // Nothing pushed, nothing forfeited.
+    expect(resolvePush(start, []).combat.energy).toBe(3);
   });
 
   it("keeps unpushed commits across turns", () => {
