@@ -1,0 +1,204 @@
+import { CloudUpload, GitCommitHorizontal, type LucideIcon, Plus, Search, Undo2 } from "lucide-react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { strings } from "@/data/strings";
+import { GIT_VERBS, type GitVerb, type LineTone, completeInput } from "@/engine/commandParser";
+import { type Battle, type LogLine, useGameStore } from "@/store/gameStore";
+
+const t = strings.terminal;
+
+const CARDS: Record<GitVerb, { Icon: LucideIcon; color: string }> = {
+  status: { Icon: Search, color: "text-sky-300" },
+  add: { Icon: Plus, color: "text-emerald-300" },
+  commit: { Icon: GitCommitHorizontal, color: "text-amber-300" },
+  push: { Icon: CloudUpload, color: "text-red-300" },
+  restore: { Icon: Undo2, color: "text-fuchsia-300" },
+};
+
+const TONE: Record<LineTone, string> = {
+  input: "text-slate-100",
+  info: "text-slate-300",
+  success: "text-emerald-300",
+  error: "text-red-400",
+  hint: "text-amber-300",
+  weapon: "text-emerald-300",
+  trash: "text-zinc-400",
+  poison: "text-fuchsia-300",
+  combat: "text-orange-300",
+};
+
+export function CommandCenter({ battle }: { battle: Battle }) {
+  const controlMode = useGameStore((s) => s.controlMode);
+  return (
+    <section className="flex min-h-0 flex-col bg-slate-950">
+      {controlMode === "cards" ? (
+        <>
+          <ActionCards disabled={battle.phase !== "player"} />
+          <CommandTicker log={battle.log} />
+        </>
+      ) : (
+        <Terminal battle={battle} />
+      )}
+    </section>
+  );
+}
+
+function ActionCards({ disabled }: { disabled: boolean }) {
+  const { targeting, runCommand, toggleTargeting, cancelTargeting } = useGameStore();
+
+  useEffect(() => {
+    if (!targeting) return;
+    const onKeyDown = (e: globalThis.KeyboardEvent) => e.key === "Escape" && cancelTargeting();
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [targeting, cancelTargeting]);
+
+  const play = (verb: GitVerb) => {
+    if (verb === "add" || verb === "restore") toggleTargeting(verb);
+    else if (verb === "commit") void runCommand(`git commit -m "${strings.cards.commitMessage}"`);
+    else void runCommand(`git ${verb}`);
+  };
+
+  return (
+    <div className="grid min-h-0 flex-1 grid-cols-5 gap-3 bg-zinc-900 px-4 py-3">
+      {GIT_VERBS.map((verb) => {
+        const { Icon, color } = CARDS[verb];
+        const active = targeting === verb;
+        return (
+          <button
+            key={verb}
+            type="button"
+            disabled={disabled}
+            aria-pressed={verb === "add" || verb === "restore" ? active : undefined}
+            onClick={() => play(verb)}
+            className={`flex min-h-0 min-w-0 flex-col items-center justify-center gap-1 border-2 px-2 transition disabled:cursor-not-allowed disabled:opacity-50 ${
+              active
+                ? "-translate-y-1 animate-glow border-amber-400 bg-slate-700"
+                : "border-slate-700 bg-slate-800 enabled:hover:-translate-y-1 enabled:hover:border-slate-400 enabled:hover:bg-slate-700"
+            }`}
+          >
+            <Icon className={`size-7 shrink-0 ${color}`} aria-hidden />
+            <span className="text-sm font-bold text-slate-100">git {verb}</span>
+            <span className={`max-w-full truncate text-xs ${active ? "text-amber-300" : "text-slate-400"}`}>
+              {active ? strings.cards.pickTarget : strings.cards[verb]}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Shows the Git command behind the last card, so players pick up the syntax. */
+function CommandTicker({ log }: { log: LogLine[] }) {
+  const lastInput = log.findLastIndex((l) => l.tone === "input");
+  const command = log[lastInput]?.text;
+  const output = log.slice(lastInput + 1);
+  // `status` lists files and `push` narrates the fight: only the latest line fits.
+  const shown = /^git (status|push)/.test(command ?? "") ? output.slice(-1) : output;
+  const text = shown.map((l) => l.text).join(" ");
+  return (
+    <div
+      role="status"
+      aria-label={strings.cards.ticker}
+      className="shrink-0 border-t border-slate-800 px-4 py-1.5 text-[13px] leading-5"
+    >
+      <p className="truncate text-slate-100">
+        <span className="text-emerald-400">{t.prompt}</span> {command}
+      </p>
+      <p className="truncate" title={text}>
+        {shown.map((l) => (
+          <span key={l.id} className={TONE[l.tone]}>
+            {l.text}{" "}
+          </span>
+        ))}
+      </p>
+    </div>
+  );
+}
+
+function Terminal({ battle }: { battle: Battle }) {
+  const { input, focusTick, history, setInput, runCommand, print } = useGameStore();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const logRef = useRef<HTMLDivElement>(null);
+  /** Steps back from the newest history entry; 0 = the line being typed. */
+  const [historyOffset, setHistoryOffset] = useState(0);
+  const busy = battle.phase !== "player";
+
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, [focusTick]);
+
+  useEffect(() => {
+    logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
+  }, [battle.log]);
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    // Vietnamese IMEs use Enter/Tab/arrows while composing.
+    if (busy || e.nativeEvent.isComposing) return;
+    if (e.key === "Enter") {
+      setHistoryOffset(0);
+      void runCommand(input);
+    } else if (e.key === "Tab" && !e.shiftKey && input.trim()) {
+      e.preventDefault();
+      const result = completeInput(battle.git, input);
+      setInput(result.input);
+      if (result.candidates.length) {
+        print([{ text: result.candidates.join("   "), tone: "info" }]);
+      }
+    } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault();
+      const next = Math.min(history.length, Math.max(0, historyOffset + (e.key === "ArrowUp" ? 1 : -1)));
+      if (next === historyOffset) return;
+      setHistoryOffset(next);
+      setInput(next === 0 ? "" : history[history.length - next]);
+    }
+  };
+
+  return (
+    <div
+      className="flex min-h-0 flex-1 cursor-text flex-col px-4 py-1.5 text-[13px] leading-5"
+      // Keep text in the log selectable: only focus on a plain click.
+      onClick={() => !window.getSelection()?.toString() && inputRef.current?.focus()}
+    >
+      {/* The log height snaps to whole 20px lines, so the top line is never cut in half. */}
+      <div className="flex min-h-0 flex-1 flex-col justify-end">
+        <div
+          ref={logRef}
+          role="log"
+          aria-label={t.label}
+          className="h-full overflow-y-auto supports-[height:round(down,1px,1px)]:h-[round(down,100%,20px)]"
+        >
+          {battle.log.map((l) => (
+            <p key={l.id} className={`whitespace-pre-wrap ${TONE[l.tone]}`}>
+              {l.tone === "input" && <span className="text-emerald-400">{t.prompt} </span>}
+              {l.text}
+            </p>
+          ))}
+        </div>
+      </div>
+      <label className="flex shrink-0 items-center gap-2 border-t border-slate-800 pt-1.5">
+        <span className="whitespace-nowrap text-emerald-400">{t.prompt}</span>
+        <input
+          ref={inputRef}
+          value={input}
+          onChange={(e) => {
+            setHistoryOffset(0);
+            setInput(e.target.value);
+          }}
+          onKeyDown={onKeyDown}
+          readOnly={busy}
+          aria-label={t.label}
+          placeholder={busy ? t.waiting : t.placeholder}
+          autoComplete="off"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          className="min-w-0 flex-1 bg-transparent text-slate-100 caret-emerald-400 outline-none placeholder:text-slate-600"
+        />
+      </label>
+    </div>
+  );
+}
