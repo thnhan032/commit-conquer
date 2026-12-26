@@ -39,6 +39,10 @@ export interface Commit {
   reverted?: boolean;
   /** The counter-commit of `git revert`. */
   revert?: boolean;
+  /** Who wrote it, when it was not the hero. */
+  author?: "remote" | "teammate";
+  /** Cherry-picked: its effect already landed, so pushing it does nothing more. */
+  applied?: boolean;
 }
 
 export interface GitState {
@@ -62,9 +66,19 @@ export interface GitState {
   stash?: GameFile[][];
   /** A curse that is waiting for the next commit. */
   hexed?: boolean;
+  /** Teammate commits already cherry-picked. */
+  picked?: string[];
+  /** `git rebase main` ran: the next push gets the bigger combo. */
+  rebased?: boolean;
+  /** The enemy protected main on the remote: `git push` is refused this turn. */
+  pushLocked?: boolean;
+  /** Remote commands this chapter adds on top of the basic ones. */
+  unlocked?: ("pull" | "cherry-pick" | "rebase")[];
 }
 
 export const MAIN = "main";
+/** A teammate's branch to cherry-pick from. The hero never works on it or merges it. */
+export const TEAMMATE_BRANCH = "teammate/fix";
 
 /** Deterministic 7-char hex id (FNV-1a), so replays always look the same. */
 export function shortHash(input: string): string {
@@ -152,7 +166,9 @@ export function localCommits(git: GitState): Commit[] {
 export const unmergedCommits = (git: GitState, branch: string): Commit[] =>
   commitsBetween(git, git.branches[MAIN], git.branches[branch]);
 
-export const sideBranches = (git: GitState) => Object.keys(git.branches).filter((b) => b !== MAIN);
+/** The branches the hero works on besides main. */
+export const sideBranches = (git: GitState) =>
+  Object.keys(git.branches).filter((b) => b !== MAIN && b !== TEAMMATE_BRANCH);
 
 /** `git switch -c`: a new branch at the current commit, checked out. */
 export function createBranch(git: GitState, name: string): GitState {
@@ -273,6 +289,12 @@ export function injectStaged(
       stagingArea: [...injected.git.stagingArea, ...staged],
     },
   };
+}
+
+/** Lose every useful file that is not staged. Trash, poison and tracked files stay. */
+export function wipeWorkingDir(git: GitState): { git: GitState; removed: GameFile[] } {
+  const removed = git.workingDir.filter(isUseful);
+  return { removed, git: { ...git, workingDir: git.workingDir.filter((f) => !removed.includes(f)) } };
 }
 
 export function commitStaged(

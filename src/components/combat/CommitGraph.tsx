@@ -16,6 +16,8 @@ import {
 } from "@/engine/gitSimulator";
 import { activeCurses } from "@/engine/timeTravel";
 import { type Battle, commandRules, useGameStore } from "@/store/gameStore";
+import { COLORS as BASE_COLORS, Legend, truncate } from "./graphParts";
+import { RemoteGraph } from "./RemoteGraph";
 
 const t = strings.combat;
 
@@ -34,9 +36,7 @@ const LANE_GAP = 52;
 const LANE_FOOT = 48;
 
 const COLORS = {
-  clean: { fill: "#10b981", stroke: "#6ee7b7" },
-  trash: { fill: "#52525b", stroke: "#a1a1aa" },
-  poison: { fill: "#a21caf", stroke: "#f87171" },
+  ...BASE_COLORS,
   curse: { fill: "#b91c1c", stroke: "#fbbf24" },
   reverted: { fill: "#334155", stroke: "#64748b" },
 };
@@ -50,9 +50,13 @@ function kindOf(c: Commit): keyof typeof COLORS {
   if (c.isPoisoned) return "poison";
   return c.files.some((f) => f.status === "trash") ? "trash" : "clean";
 }
-const truncate = (s: string) => (s.length > 13 ? `${s.slice(0, 12)}…` : s);
 
 export function CommitGraph({ battle }: { battle: Battle }) {
+  // A chapter about the remote draws your commits against origin's, not side branches.
+  return battle.git.unlocked ? <RemoteGraph git={battle.git} /> : <BranchGraph battle={battle} />;
+}
+
+function BranchGraph({ battle }: { battle: Battle }) {
   const { git, combat } = battle;
   const branching = canBranch(commandRules(battle));
   const scroller = useRef<HTMLDivElement>(null);
@@ -242,13 +246,6 @@ function BranchChips({ git, locked, busy }: { git: GitState; locked: boolean; bu
 const CurseTag = ({ label }: { label: string }) => (
   <span role="status" className="flex items-center gap-1 border border-red-500 bg-red-950 px-1 font-normal leading-4 text-red-200">
     <Skull className="size-3.5" aria-hidden />
-    {label}
-  </span>
-);
-
-const Legend = ({ color, label }: { color: string; label: string }) => (
-  <span className="flex items-center gap-1">
-    <span className="size-2 rounded-full" style={{ background: color }} />
     {label}
   </span>
 );

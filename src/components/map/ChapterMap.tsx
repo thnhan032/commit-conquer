@@ -34,6 +34,12 @@ const POSITIONS: Record<string, { x: number; y: number }> = {
   "time-forge": { x: 49, y: 44 },
   "paradox-warden": { x: 69, y: 44 },
   "chronos-bug": { x: 90, y: 44 },
+  "outdated-daemon": { x: 9, y: 44 },
+  "legacy-monolith": { x: 28, y: 20 },
+  "spaghetti-wyrm": { x: 28, y: 68 },
+  "staging-deploy": { x: 49, y: 44 },
+  "force-push-titan": { x: 69, y: 44 },
+  "friday-dragon": { x: 90, y: 44 },
 };
 
 function edgePath(from: string, to: string) {

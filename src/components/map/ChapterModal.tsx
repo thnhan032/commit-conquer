@@ -1,6 +1,6 @@
 import { Check, Lock } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
-import { CHAPTERS, type Chapter, isChapterDone, isChapterOpen } from "@/data/chapters";
+import { CHAPTERS, type Chapter, isChapterDone, isChapterOpen, previousPlayable } from "@/data/chapters";
 import { strings } from "@/data/strings";
 import { currentSave, useGameStore } from "@/store/gameStore";
 
@@ -12,7 +12,9 @@ export function ChapterModal({ onClose }: { onClose: () => void }) {
   const selectChapter = useGameStore((s) => s.selectChapter);
 
   const statusOf = (chapter: Chapter) => {
-    if (!isChapterOpen(chapter, save.completed)) return t.chapterLocked(chapter.id - 1);
+    if (!isChapterOpen(chapter, save.completed)) {
+      return t.chapterLocked(previousPlayable(chapter)!.id);
+    }
     if (!chapter.nodes.length) return t.chapterSoon;
     if (chapter.id === save.chapter) return t.chapterCurrent;
     return isChapterDone(chapter, save.completed) ? t.chapterDone : t.chapterOpen;

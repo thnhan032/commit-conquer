@@ -1,9 +1,10 @@
 import { Gift } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
-import { CHAPTERS, chapterById } from "@/data/chapters";
+import { chapterById, isGameFinale, nextPlayable } from "@/data/chapters";
 import { strings } from "@/data/strings";
 import { type Battle, type BattleStats, currentSave, isFinalStage, totalStats, useGameStore } from "@/store/gameStore";
+import { CertificateModal } from "./CertificateModal";
 
 const t = strings.result;
 
@@ -26,9 +27,11 @@ export function ResultModal({ battle }: { battle: Battle }) {
     );
   }
 
+  if (isGameFinale(encounter.id)) return <CertificateModal />;
+
   const chapterDone = isFinalStage(encounter);
   const chapter = chapterById(battle.chapter);
-  const next = CHAPTERS.find((c) => c.id === chapter.id + 1 && c.nodes.length);
+  const next = nextPlayable(chapter);
   const inChapter = Object.fromEntries(
     Object.entries(statsByStage).filter(([id]) => chapter.nodes.some((n) => n.id === id)),
   );

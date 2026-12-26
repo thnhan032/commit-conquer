@@ -19,8 +19,8 @@ import {
   isEncounter,
   payFor,
   missingAfterWin,
-  COMBO_MULTIPLIER,
   STAGING_CAP,
+  comboMultiplier,
   resolveCommand,
   resolveEndTurn,
   startBranches,
@@ -82,6 +82,8 @@ export interface BattleStats {
   poisonedCommits: number;
   restored: number;
   damage: number;
+  /** Every commit sent to origin/main, clean or not. */
+  commitsPushed: number;
 }
 
 export interface LogLine extends OutputLine {
@@ -170,6 +172,7 @@ const EMPTY_STATS: BattleStats = {
   poisonedCommits: 0,
   restored: 0,
   damage: 0,
+  commitsPushed: 0,
 };
 const IDLE: Omit<Fx, "key"> = { hero: "idle", enemy: "idle" };
 /** As long as the attack pose lasts. */
@@ -194,7 +197,10 @@ function newBattle(encounter: EncounterConfig, player: PlayerState): Battle {
     encounter,
     chapter: chapterOf(encounter.id).id,
     hero: player,
-    git: createGitState(encounter.setup, startBranches(player)),
+    git: {
+      ...createGitState(encounter.setup, startBranches(player)),
+      unlocked: chapterOf(encounter.id).unlocked,
+    },
     combat: createCombat(encounter, player),
     phase: "player",
     stats: { ...EMPTY_STATS, turns: 1 },
@@ -215,17 +221,18 @@ interface EventView {
 function present(
   event: CombatEvent,
   { name: enemy, burstOnly }: EncounterConfig["enemy"],
-  combo: boolean,
+  /** The multiplier of the combo this event is part of, if any. */
+  combo?: number,
 ): EventView {
   const t = strings.terminal;
   const c = strings.combat;
   switch (event.type) {
     case "combo": {
-      const banner = c.comboBanner(COMBO_MULTIPLIER);
+      const banner = c.comboBanner(event.multiplier);
       return {
         windup: { ...IDLE, banner },
         impact: { ...IDLE, banner },
-        line: { text: t.combo, tone: "hint" },
+        line: { text: t.combo(event.multiplier), tone: "hint" },
       };
     }
     case "strike": {
@@ -237,7 +244,9 @@ function present(
       const burst = damage > 0 && !!event.commit.burst;
       const armorNote = burstOnly ? c.armorHolds : c.loseBlock(absorbed);
       if (dealt) {
-        const badge = [burst && c.mergeBurst, crit && c.crit, combo && c.comboBanner(COMBO_MULTIPLIER)]
+        // A cherry-pick lands outside the combo.
+        const comboed = combo && !event.commit.applied;
+        const badge = [burst && c.mergeBurst, crit && c.crit, comboed && c.comboBanner(combo)]
           .filter(Boolean)
           .join(" ");
         const note = absorbed ? c.loseBlock(absorbed) : undefined;
@@ -340,11 +349,69 @@ function present(
         impact: { ...IDLE, floats: [{ target: "enemy", text: `⚔️ ${event.file}`, tone: "file" }] },
         line: { text: t.enemyConflict(enemy, event.file), tone: "hint" },
       };
-    case "enrage":
+    case "enrage": {
+      const banner = event.label ?? c.phaseTwo;
       return {
-        windup: { ...IDLE, banner: c.phaseTwo },
-        impact: { ...IDLE, banner: c.phaseTwo },
-        line: { text: t.enrage(enemy), tone: "error" },
+        windup: { ...IDLE, banner },
+        impact: { ...IDLE, banner },
+        line: { text: t.enrage(enemy, event.label), tone: "error" },
+      };
+    }
+    case "sync": {
+      const dealt = event.damage - event.absorbed;
+      const floats: Float[] = [{ target: "hero", text: c.gainBlock(event.gained), tone: "block" }];
+      if (dealt) floats.push({ target: "enemy", text: `-${dealt} HP`, tone: "damage", badge: c.cicd });
+      else if (event.absorbed) {
+        floats.push({ target: "enemy", text: c.blockedAll, tone: "block", note: c.loseBlock(event.absorbed) });
+      }
+      return {
+        windup: { ...IDLE, hero: event.damage ? "attack" : "idle" },
+        impact: {
+          ...IDLE,
+          enemy: dealt ? "hit" : "idle",
+          slash: event.damage > 0,
+          barrier: "raise",
+          floats,
+        },
+        line: { text: t.sync(event.gained, event.damage), tone: "success" },
+      };
+    }
+    case "heal":
+      return {
+        windup: IDLE,
+        impact: {
+          ...IDLE,
+          aura: "relief",
+          floats: [{ target: "hero", text: c.gainHp(event.amount), tone: "heal" }],
+        },
+        line: { text: t.lgtm(event.amount), tone: "success" },
+      };
+    case "remote":
+      return {
+        windup: { hero: "idle", enemy: "attack" },
+        impact: { ...IDLE, floats: [{ target: "enemy", text: c.diverged, tone: "file" }] },
+        line: { text: t.remote(enemy, event.message), tone: "error" },
+      };
+    case "lockPush":
+      return {
+        windup: { hero: "idle", enemy: "attack" },
+        impact: { ...IDLE, floats: [{ target: "enemy", text: c.pushLockFloat, tone: "file" }] },
+        line: { text: t.lockPush(enemy), tone: "error" },
+      };
+    case "wipe":
+      return {
+        windup: { hero: "idle", enemy: "attack" },
+        impact: {
+          ...IDLE,
+          floats: [{ target: "hero", text: c.wiped(event.files.length), tone: "poison" }],
+        },
+        line: { text: t.wipe(enemy, event.files.map((f) => f.name).join(", ")), tone: "error" },
+      };
+    case "teammate":
+      return {
+        windup: IDLE,
+        impact: { ...IDLE, floats: [{ target: "hero", text: c.teammate, tone: "heal" }] },
+        line: { text: t.teammate(event.commit.id, event.commit.message), tone: "success" },
       };
     case "enemyAttack": {
       const note = event.blocked ? c.loseBlock(event.blocked) : event.pierce ? c.pierceNote : undefined;
@@ -479,7 +546,7 @@ function readRun(raw: unknown): ChapterRun {
   };
 }
 
-function readSave(raw: unknown): Save {
+export function readSave(raw: unknown): Save {
   if (!raw || typeof raw !== "object") return EMPTY_SAVE;
   const { started, completed, statsByStage, chapter, runs } = raw as Partial<Save>;
   const done = ALL_NODES.map((n) => n.id).filter(
@@ -491,7 +558,13 @@ function readSave(raw: unknown): Save {
   return {
     started: started === true,
     completed: done,
-    statsByStage: statsByStage && typeof statsByStage === "object" ? statsByStage : {},
+    // Saves written before a stat existed count it from zero.
+    statsByStage:
+      statsByStage && typeof statsByStage === "object"
+        ? Object.fromEntries(
+            Object.entries(statsByStage).map(([id, s]) => [id, { ...EMPTY_STATS, ...s }]),
+          )
+        : {},
     chapter: isChapterOpen(wanted, done) ? wanted.id : 1,
     runs: Object.fromEntries(Object.entries(stored).map(([n, run]) => [n, readRun(run)])),
   };
@@ -518,7 +591,7 @@ const createGame: StateCreator<GameStore> = (set, get) => {
   /** Returns false when the battle was left or restarted midway. */
   async function playEvents(battleId: number, events: CombatEvent[]): Promise<boolean> {
     const alive = () => get().battle?.id === battleId;
-    const combo = events.some((e) => e.type === "combo");
+    const combo = events.find((e) => e.type === "combo")?.multiplier;
     for (const event of events) {
       if (!alive()) return false;
       const view = present(event, get().battle!.encounter.enemy, combo);
@@ -576,7 +649,7 @@ const createGame: StateCreator<GameStore> = (set, get) => {
     });
   }
 
-  /** A commit onto a locked main, or a conflict kept on main's side: play it and go on. */
+  /** A command that acts on the fight at once, such as a pull: play it and go on. */
   async function playEffects({ combat, events }: ReturnType<typeof resolveCommand>) {
     const battleId = get().battle!.id;
     if (!(await playEvents(battleId, events))) return;
@@ -747,12 +820,22 @@ const createGame: StateCreator<GameStore> = (set, get) => {
           restored: b.stats.restored + restored,
           cleanCommits: b.stats.cleanCommits + commits.filter(isCleanCommit).length,
           poisonedCommits: b.stats.poisonedCommits + commits.filter((c) => c.isPoisoned).length,
+          commitsPushed: b.stats.commitsPushed + commits.length,
           damage: b.stats.damage + combat.enemy.hp - outcome.combat.enemy.hp,
         },
       }));
       if (verb === "push") await playPush(outcome);
       else if (verb === "end") await playEndTurn();
       else if (busy) await playEffects(outcome);
+      // A rebase only sets up the next push, so say so on the stage.
+      else if (verb === "rebase") {
+        const banner = strings.combat.rebaseBanner(comboMultiplier({ rebased: true }));
+        patchBattle(() => ({ fx: { ...IDLE, key: nextId++, banner, aura: "power" } }));
+        await wait(IMPACT_MS);
+        if (get().battle?.id === battle.id && get().battle?.phase === "player") {
+          patchBattle(() => ({ fx: { ...IDLE, key: nextId++ } }));
+        }
+      }
     },
     print: (lines) => patchBattle((b) => ({ log: appendLog(b.log, lines) })),
     setInput: (input) => set({ input }),
@@ -811,6 +894,24 @@ export const commandRules = (battle: Battle): CommandRules => ({
   freeStash: hasFreeStash(battle.combat.player),
 });
 
+/** Totals across every chapter and both modes, for the certificate. */
+export function gameSummary(saves: Record<ControlMode, Save>, current: ControlMode) {
+  const cards = totalStats(saves.cards.statsByStage);
+  const terminal = totalStats(saves.terminal.statsByStage);
+  // The favorite is the mode with more commands played; a tie goes to the current one.
+  const favorite: ControlMode =
+    cards.commands === terminal.commands
+      ? current
+      : cards.commands > terminal.commands
+        ? "cards"
+        : "terminal";
+  return {
+    commitsPushed: cards.commitsPushed + terminal.commitsPushed,
+    bugsCleansed: cards.restored + terminal.restored,
+    favorite,
+  };
+}
+
 export function totalStats(statsByStage: Record<string, BattleStats>): BattleStats {
   return Object.values(statsByStage).reduce(
     (sum, s) => ({
@@ -820,6 +921,7 @@ export function totalStats(statsByStage: Record<string, BattleStats>): BattleSta
       poisonedCommits: sum.poisonedCommits + s.poisonedCommits,
       restored: sum.restored + s.restored,
       damage: sum.damage + s.damage,
+      commitsPushed: sum.commitsPushed + s.commitsPushed,
     }),
     EMPTY_STATS,
   );

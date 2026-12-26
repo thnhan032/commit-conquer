@@ -13,6 +13,7 @@ import {
   resolvePush,
   workingDirCap,
 } from "./combatEngine";
+import { isDiverged, pickableCommit } from "./remote";
 import {
   type GameFile,
   type GitState,
@@ -76,8 +77,27 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
   if (energy < 1) return exposed && hasFreeStash(player) ? stash : { concept: t.end, command: "end" };
 
   const waiting = unpushedCommits(git);
-  const preview = resolvePush(combat, waiting, options).combat;
-  if (waiting.length && preview.status === "won") return push(t.lethal);
+  const diverged = isDiverged(git);
+  const canPush = !diverged && !git.pushLocked;
+  const preview = resolvePush(combat, waiting, { ...options, rebased: git.rebased }).combat;
+  if (canPush && waiting.length && preview.status === "won") return push(t.lethal);
+
+  const fix = pickableCommit(git);
+  if (fix && git.unlocked?.includes("cherry-pick")) {
+    return { concept: t.cherryPick, command: `git cherry-pick ${fix.id}` };
+  }
+  if (diverged && git.unlocked) {
+    // Two or more waiting commits make the bigger combo worth more than the block.
+    if (isCombo(waiting) && !git.rebased) return { concept: t.rebase, command: "git rebase main" };
+    // With one commit waiting and a whole turn left, a second one sets that rebase up.
+    const second =
+      waiting.length === 1 &&
+      !git.rebased &&
+      energy >= MAX_ENERGY &&
+      incomingDamage(combat) <= block &&
+      (git.stagingArea.length > 0 || git.workingDir.some((f) => f.status === "weapon"));
+    if (!second) return { concept: t.pull, command: "git pull" };
+  }
 
   const cursed = activeCurses(git).at(-1);
   if (cursed) {
@@ -110,8 +130,18 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
     return { concept: t.pop, command: "git stash pop" };
   }
 
+  // Files left unstaged when a wipe lands are lost, so get them into a commit.
+  if (combat.enemy.intent.actions.some((a) => a.type === "wipe_working_dir")) {
+    const useful = git.workingDir.find(isUseful);
+    const room = git.stagingArea.length < STAGING_CAP;
+    if (useful && room && energy >= 2) return add(t.beatWipe, useful.name);
+    if (git.stagingArea.length && !git.stagingArea.some(isRestorable)) {
+      return { concept: t.beatWipe, command: `git commit -m "${t.sampleMessage}"` };
+    }
+  }
+
   const threatened = incomingDamage(combat) > block;
-  const blockWaiting = preview.block > block;
+  const blockWaiting = canPush && preview.block > block;
   if (threatened && blockWaiting && energy === 1) return push(t.pushBlock);
 
   // A bad file in the Staging Area would spoil the next commit. Poison goes first.
@@ -137,6 +167,8 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
     if (energy > commitCost && git.stagingArea.length < STAGING_CAP && !staged("shield")) {
       if (staged("weapon") && !staged("buff") && buff) return add(t.pairBuff, buff.name);
       if (staged("buff") && !staged("weapon") && weapon) return add(t.pairBuff, weapon.name);
+      // These fights are long: fill the commit while there is still Energy to make it.
+      if (git.unlocked && weapon) return add(t.fillCommit, weapon.name);
     }
     if (energy < commitCost) return { concept: t.holdStaged, command: "end" };
     if (newBranch) {
@@ -190,14 +222,14 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
   // Push ends the turn, so with a full turn left there is room to stack one more commit first.
   const roomForMore = energy >= MAX_ENERGY && weapon !== undefined;
   if (bursting && (!roomForMore || locked)) return push(t.pushBurst);
-  if (isCombo(waiting) && !roomForMore) return push(t.pushCombo);
+  if (canPush && isCombo(waiting) && !roomForMore) return push(t.pushCombo);
   if (threatened && blockWaiting && !roomForMore) return push(t.pushBlock);
 
   const heal = find("heal");
   if (heal && player.hp < player.maxHp * LOW_HP) return add(t.addHeal, heal.name);
   if (weapon) return add(t.addAttack, weapon.name);
-  if (waiting.length) return push(t.push);
+  if (canPush && waiting.length) return push(t.push);
   const other = shield ?? heal ?? buff;
   if (other) return add(t.addAny, other.name);
-  return { concept: t.endIdle, command: "end" };
+  return { concept: git.pushLocked && waiting.length ? t.pushLocked : t.endIdle, command: "end" };
 }
