@@ -21,7 +21,7 @@ export function CombatArena() {
         <TopBar battle={battle} />
         <BattleStage battle={battle} />
         <div className="grid min-h-0 grid-cols-[40fr_60fr] border-y border-slate-800 bg-zinc-900">
-          <FileZones git={battle.git} statusTick={battle.statusTick} />
+          <FileZones git={battle.git} statusTick={battle.statusTick} atk={battle.combat.player.atk} />
           <CommitGraph git={battle.git} />
         </div>
         <CommandCenter battle={battle} />

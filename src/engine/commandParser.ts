@@ -13,6 +13,7 @@ import {
   restoreFiles,
   stageFiles,
   unpushedCommits,
+  unstageFiles,
 } from "./gitSimulator";
 
 export type LineTone =
@@ -35,8 +36,8 @@ export interface OutputLine {
 }
 
 export type GitVerb = "status" | "add" | "commit" | "push" | "restore";
-/** `end` is the only command that is not Git: it ends the player turn. */
-export type Verb = GitVerb | "end";
+/** `unstage` is `git restore --staged`; `end` is not Git at all: it ends the player turn. */
+export type Verb = GitVerb | "unstage" | "end";
 const END_WORDS = ["end", "next"];
 export const GIT_VERBS: GitVerb[] = ["status", "add", "commit", "push", "restore"];
 
@@ -72,8 +73,8 @@ const FILE_TONE: Record<GameFile["status"], LineTone> = {
   trash: "trash",
   poisoned: "poison",
 };
-const fileLine = (f: GameFile) =>
-  line(`  ${f.name.padEnd(16)} [${fileStat(f.status)}]`, FILE_TONE[f.status]);
+const fileLine = (f: GameFile, atk?: number) =>
+  line(`  ${f.name.padEnd(16)} [${fileStat(f.status, atk)}]`, FILE_TONE[f.status]);
 
 /** Shell-like split that keeps quoted text together. Null = unclosed quote. */
 export function tokenize(input: string): string[] | null {
@@ -108,13 +109,15 @@ export function executeCommand(
   git: GitState,
   input: string,
   energy = Number.POSITIVE_INFINITY,
+  /** The hero's attack, which `git status` prints next to weapon files. */
+  atk?: number,
 ): CommandResult {
-  const result = parseCommand(git, input);
+  const result = parseCommand(git, input, atk);
   if (!result.ok || result.cost <= energy) return result;
   return energy < 1 ? fail(t.noEnergy) : fail(t.notEnoughEnergy(result.cost, energy), t.energyHint);
 }
 
-function parseCommand(git: GitState, input: string): CommandResult {
+function parseCommand(git: GitState, input: string, atk?: number): CommandResult {
   const tokens = tokenize(input);
   if (!tokens) return fail(t.unclosedQuote, t.unclosedQuoteHint);
   const [program, verb, ...args] = tokens;
@@ -127,7 +130,7 @@ function parseCommand(git: GitState, input: string): CommandResult {
   if (!verb) return fail(t.missingVerb, t.missingVerbHint);
   switch (verb) {
     case "status":
-      return args.length ? fail(t.statusArgs) : runStatus(git);
+      return args.length ? fail(t.statusArgs) : runStatus(git, atk);
     case "add":
       return runAdd(git, args);
     case "commit":
@@ -141,14 +144,14 @@ function parseCommand(git: GitState, input: string): CommandResult {
   }
 }
 
-function runStatus(git: GitState): CommandResult {
+function runStatus(git: GitState, atk?: number): CommandResult {
   const dirty = dirtyFiles(git);
   const ahead = unpushedCommits(git).length;
   const lines = [line(t.onBranch(ahead))];
   if (git.stagingArea.length) {
-    lines.push(line(t.stagedHeader), ...git.stagingArea.map(fileLine));
+    lines.push(line(t.stagedHeader), ...git.stagingArea.map((f) => fileLine(f, atk)));
   }
-  if (dirty.length) lines.push(line(t.unstagedHeader), ...dirty.map(fileLine));
+  if (dirty.length) lines.push(line(t.unstagedHeader), ...dirty.map((f) => fileLine(f, atk)));
   if (!dirty.length && !git.stagingArea.length) lines.push(line(t.treeClean, "success"));
   const bad = dirty.filter(isRestorable);
   if (bad.length) lines.push(line(t.statusWarning(bad.length), "hint"));
@@ -254,7 +257,32 @@ function runPush(git: GitState, args: string[]): CommandResult {
   };
 }
 
+const STAGED_FLAGS = ["--staged", "-S"];
+
+/** `git restore --staged`: back to the Working Directory, contents untouched. */
+function runUnstage(git: GitState, args: string[]): CommandResult {
+  if (!args.length) return fail(t.unstageNothing, t.unstageHint);
+  const flag = args.find((a) => a.startsWith("-"));
+  if (flag) return fail(t.unsupportedFlag("git restore --staged", flag), t.unstageHint);
+
+  const all = args.includes(".");
+  const names = all ? git.stagingArea.map((f) => f.name) : [...new Set(args)];
+  if (!names.length) return fail(t.unstageEmpty);
+  const missing = names.find((name) => !git.stagingArea.some((f) => f.name === name));
+  if (missing) return fail(t.notStaged(missing), t.unstageHint);
+  return {
+    ok: true,
+    verb: "unstage",
+    git: unstageFiles(git, names),
+    lines: [line(t.unstaged(names.join(", ")), "success")],
+    cost: all ? RESTORE_ALL_COST : names.length,
+  };
+}
+
 function runRestore(git: GitState, args: string[]): CommandResult {
+  if (args.some((a) => STAGED_FLAGS.includes(a))) {
+    return runUnstage(git, args.filter((a) => !STAGED_FLAGS.includes(a)));
+  }
   if (!args.length) return fail(t.restoreNothing, t.restoreNothingHint);
   const flag = args.find((a) => a.startsWith("-"));
   if (flag) return fail(t.unsupportedFlag("git restore", flag), t.restoreNothingHint);
@@ -305,10 +333,15 @@ export function completeInput(
   else if (parts[0] !== "git") return { input, candidates: [] };
   else if (parts.length === 2) pool = GIT_VERBS;
   else if (parts[1] === "add" || parts[1] === "restore") {
-    pool = dirtyFiles(git)
-      .filter((f) => parts[1] === "add" || isRestorable(f))
-      .map((f) => f.name)
-      .filter((name) => !parts.slice(2, -1).includes(name));
+    const typed = parts.slice(2, -1);
+    const unstaging = typed.some((p) => STAGED_FLAGS.includes(p));
+    if (parts[1] === "restore" && last.startsWith("-")) pool = ["--staged"];
+    else {
+      const files = unstaging
+        ? git.stagingArea
+        : dirtyFiles(git).filter((f) => parts[1] === "add" || isRestorable(f));
+      pool = files.map((f) => f.name).filter((name) => !typed.includes(name));
+    }
   } else if (parts[1] === "commit" && parts.length === 3) {
     pool = ["-m"];
     suffix = ' "';

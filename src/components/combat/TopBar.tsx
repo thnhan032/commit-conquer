@@ -1,6 +1,7 @@
 import { ArrowLeft, Lightbulb, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { ModeBadge } from "@/components/ui/ModeBadge";
+import { RelicBadge } from "@/components/ui/RelicBadge";
 import { strings } from "@/data/strings";
 import { getHint } from "@/engine/hints";
 import { type Battle, useGameStore } from "@/store/gameStore";
@@ -17,11 +18,14 @@ export function TopBar({ battle }: { battle: Battle }) {
         {t.back}
       </Button>
       <h1 className="font-pixel text-2xl text-slate-100">
-        {encounter.stage}. {encounter.title}
+        {encounter.step}. {encounter.title}
       </h1>
       <span className="text-sm tabular-nums text-amber-300">{t.turn(combat.turn)}</span>
 
       <div className="ml-auto flex items-center gap-2">
+        {combat.player.relics.map((r) => (
+          <RelicBadge key={r.id} relic={r} />
+        ))}
         <Button
          
           disabled={phase !== "player"}

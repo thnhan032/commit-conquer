@@ -4,12 +4,18 @@ import { CHAPTER_1 } from "@/data/chapter1";
 import { strings } from "@/data/strings";
 import {
   type CombatEvent,
+  type ChapterNode,
   type CombatState,
   type EncounterConfig,
+  type ForgeChoice,
   type PlayerState,
+  applyForge,
   applyReward,
   createCombat,
   createPlayer,
+  forgeOutcome,
+  isEncounter,
+  missingAfterWin,
   COMBO_MULTIPLIER,
   STAGING_CAP,
   resolveEndTurn,
@@ -29,7 +35,7 @@ export type Pose = "idle" | "attack" | "hit";
 /** Cards = mouse only, terminal = keyboard only. Both run the same commands. */
 export type ControlMode = "cards" | "terminal";
 /** Commands whose card needs a file picked before it can run. */
-export type TargetVerb = "add" | "restore";
+export type TargetVerb = "add" | "restore" | "unstage";
 export type FloatTone = "damage" | "poison" | "muted" | "file" | "block" | "heal";
 
 export interface Float {
@@ -82,6 +88,8 @@ export interface Battle {
   encounter: EncounterConfig;
   git: GitState;
   combat: CombatState;
+  /** The hero as they walked in, which `rewind` goes back to. */
+  hero: PlayerState;
   phase: "player" | "resolving" | "won" | "lost";
   stats: BattleStats;
   fx: Fx;
@@ -96,6 +104,10 @@ export interface Save {
   started: boolean;
   completed: string[];
   statsByStage: Record<string, BattleStats>;
+  /** HP below max that carries into the next stage. */
+  missingHp: number;
+  /** What was taken at the forge, once it has been used. */
+  forge: ForgeChoice | null;
 }
 
 interface GameStore {
@@ -117,6 +129,8 @@ interface GameStore {
   openMap: () => void;
   openMenu: () => void;
   startBattle: (encounter: EncounterConfig) => void;
+  /** Take one option at a rest node, which completes it. */
+  chooseForge: (nodeId: string, option: "stash" | "rebase") => void;
   rewind: () => void;
   exitToMap: () => void;
   runCommand: (input: string) => Promise<void>;
@@ -159,6 +173,7 @@ function newBattle(encounter: EncounterConfig, player: PlayerState): Battle {
   return {
     id: nextId++,
     encounter,
+    hero: player,
     git: createGitState(encounter.setup),
     combat: createCombat(encounter, player),
     phase: "player",
@@ -191,13 +206,18 @@ function present(event: CombatEvent, enemy: string, combo: boolean): EventView {
     }
     case "strike": {
       const { damage, block, heal } = event.effect;
+      const { absorbed } = event;
+      const dealt = damage - absorbed;
       const floats: Float[] = [];
       const crit = damage > 0 && event.commit.files.some((f) => f.status === "buff");
-      if (damage) {
+      if (dealt) {
         const badge = [crit && c.crit, combo && c.comboBanner(COMBO_MULTIPLIER)]
           .filter(Boolean)
           .join(" ");
-        floats.push({ target: "enemy", text: `-${damage} HP`, tone: "damage", badge: badge || undefined });
+        const note = absorbed ? c.loseBlock(absorbed) : undefined;
+        floats.push({ target: "enemy", text: `-${dealt} HP`, tone: "damage", badge: badge || undefined, note });
+      } else if (absorbed) {
+        floats.push({ target: "enemy", text: c.blockedAll, tone: "block", note: c.loseBlock(absorbed) });
       }
       const gains = [block && c.gainBlock(block), heal && c.gainHp(heal)].filter(Boolean);
       if (gains.length) {
@@ -212,12 +232,17 @@ function present(event: CombatEvent, enemy: string, combo: boolean): EventView {
         },
         impact: {
           hero: "idle",
-          enemy: damage ? "hit" : "idle",
+          enemy: dealt ? "hit" : "idle",
           slash: damage > 0,
           barrier: block ? "raise" : undefined,
           floats,
         },
-        line: { text: t.strike(event.commit.id, damage, block, heal), tone: "combat" },
+        line: {
+          text: [t.strike(event.commit.id, damage, block, heal), absorbed && t.armorHit(absorbed)]
+            .filter(Boolean)
+            .join(" "),
+          tone: "combat",
+        },
       };
     }
     case "recoil":
@@ -267,45 +292,75 @@ function present(event: CombatEvent, enemy: string, combo: boolean): EventView {
         line: { text: t.enemyAttack(enemy, event.amount, event.blocked), tone: "combat" },
       };
     }
-    case "inject":
+    case "inject": {
+      const { files, staged } = event;
+      const list = (all: GameFile[]) => all.map((f) => f.name).join(", ");
       return {
         windup: { hero: "idle", enemy: "attack" },
         impact: {
           ...IDLE,
-          files: infection(event.files),
-          floats: [{ target: "enemy", text: c.injected(event.files.length), tone: "file" }],
+          // Anything slipped into Staging shakes, trash included, so it gets noticed.
+          files: { kind: "infected", ids: [...infection(files)!.ids, ...staged.map((f) => f.id)] },
+          floats: [
+            {
+              target: "enemy",
+              text: staged.length ? c.stagedIn(staged.length) : c.injected(files.length),
+              tone: "file",
+            },
+          ],
         },
         line: {
-          text: t.enemyInject(enemy, event.files.map((f) => f.name).join(", ")),
+          text: staged.length ? t.enemyStage(enemy, list(staged)) : t.enemyInject(enemy, list(files)),
           tone: "hint",
         },
+      };
+    }
+    case "armor":
+      return {
+        windup: IDLE,
+        impact: {
+          ...IDLE,
+          floats: [{ target: "enemy", text: c.gainBlock(event.amount), tone: "block" }],
+        },
+        line: { text: t.enemyArmor(enemy, event.amount), tone: "hint" },
       };
   }
 }
 
-const EMPTY_SAVE: Save = { started: false, completed: [], statsByStage: {} };
+const EMPTY_SAVE: Save = {
+  started: false,
+  completed: [],
+  statsByStage: {},
+  missingHp: 0,
+  forge: null,
+};
 
 export const currentSave = (s: Pick<GameStore, "saves" | "controlMode">) => s.saves[s.controlMode];
 
-/** The hero with every reward earned in this save. */
-export const playerFor = (save: Save): PlayerState =>
-  CHAPTER_1.filter((e) => save.completed.includes(e.id)).reduce(
+/** The hero with every reward earned in this save, at the HP they carry. */
+export function playerFor(save: Save): PlayerState {
+  const rewarded = CHAPTER_1.filter((e) => save.completed.includes(e.id)).reduce(
     (player, e) => applyReward(player, e.reward),
     createPlayer(),
   );
+  const player = save.forge ? applyForge(rewarded, save.forge) : rewarded;
+  return { ...player, hp: Math.max(1, player.maxHp - save.missingHp) };
+}
 
 /** The part of the store kept in localStorage. */
 type SaveData = Pick<GameStore, "saves" | "controlMode">;
 
 function readSave(raw: unknown): Save {
   if (!raw || typeof raw !== "object") return EMPTY_SAVE;
-  const { started, completed, statsByStage } = raw as Partial<Save>;
+  const { started, completed, statsByStage, missingHp, forge } = raw as Partial<Save>;
   return {
     started: started === true,
     completed: CHAPTER_1.map((e) => e.id).filter(
       (id) => Array.isArray(completed) && completed.includes(id),
     ),
     statsByStage: statsByStage && typeof statsByStage === "object" ? statsByStage : {},
+    missingHp: typeof missingHp === "number" && missingHp > 0 ? Math.floor(missingHp) : 0,
+    forge: forge === "stash" || forge === "vitality" || forge === "rebase" ? forge : null,
   };
 }
 
@@ -370,11 +425,14 @@ const createGame: StateCreator<GameStore> = (set, get) => {
     }));
     if (!won) return;
     const save = saves[controlMode];
+    // Replaying a cleared stage is practice: it leaves the run's HP alone.
+    const replay = save.completed.includes(encounter.id);
     set({
       saves: {
         ...saves,
         [controlMode]: {
           ...save,
+          missingHp: replay ? save.missingHp : missingAfterWin(combat.player, combat.player.hp),
           completed: [...new Set([...save.completed, encounter.id])],
           statsByStage: { ...save.statsByStage, [encounter.id]: battle.stats },
         },
@@ -406,7 +464,10 @@ const createGame: StateCreator<GameStore> = (set, get) => {
       fx: { ...IDLE, key: nextId++ },
       stats: { ...b.stats, turns: reply.combat.turn },
       log: appendLog(b.log, [
-        { text: strings.terminal.newTurn(reply.combat.turn, reply.missed), tone: reply.missed ? "hint" : "info" },
+        {
+          text: strings.terminal.newTurn(reply.combat.turn, reply.missed, reply.combat.block),
+          tone: reply.missed ? "hint" : "info",
+        },
       ]),
     }));
   }
@@ -437,12 +498,31 @@ const createGame: StateCreator<GameStore> = (set, get) => {
         input: "",
         focusTick: s.focusTick + 1,
       })),
+    chooseForge: (nodeId, option) =>
+      set((s) => {
+        const save = currentSave(s);
+        const node = CHAPTER_1.find((n) => n.id === nodeId);
+        if (!node || isEncounter(node)) return {};
+        if (save.completed.includes(nodeId) || !isUnlocked(node, save.completed)) return {};
+        const { choice, missing } = forgeOutcome(option, playerFor(save));
+        return {
+          saves: {
+            ...s.saves,
+            [s.controlMode]: {
+              ...save,
+              forge: choice,
+              missingHp: missing,
+              completed: [...save.completed, nodeId],
+            },
+          },
+        };
+      }),
     // Restart from the stats the stage began with, not from a reward just earned.
     rewind: () =>
       set((s) =>
         s.battle
           ? {
-              battle: newBattle(s.battle.encounter, s.battle.combat.player),
+              battle: newBattle(s.battle.encounter, s.battle.hero),
               targeting: null,
               input: "",
               focusTick: s.focusTick + 1,
@@ -454,7 +534,12 @@ const createGame: StateCreator<GameStore> = (set, get) => {
       const input = raw.trim();
       const { battle, controlMode } = get();
       if (!input || battle?.phase !== "player") return;
-      const result = executeCommand(battle.git, input, battle.combat.energy);
+      const result = executeCommand(
+        battle.git,
+        input,
+        battle.combat.energy,
+        battle.combat.player.atk,
+      );
       set((s) => ({
         input: "",
         targeting: null,
@@ -509,10 +594,13 @@ const createGame: StateCreator<GameStore> = (set, get) => {
       if (targeting === verb) return set({ targeting: null });
       const { git, combat } = battle;
       const stagingFull = verb === "add" && git.stagingArea.length >= STAGING_CAP;
-      const hasTarget = git.workingDir.some((f) => isValidTarget(verb, f));
+      const hasTarget =
+        verb === "unstage"
+          ? git.stagingArea.length > 0
+          : git.workingDir.some((f) => isValidTarget(verb, f));
       // The pick could not succeed: run the command anyway so the player is told why.
       if (combat.energy < 1 || stagingFull || !hasTarget) {
-        void runCommand(`git ${verb} .`);
+        void runCommand(`git ${targetCommand(verb)} .`);
         return;
       }
       set({ targeting: verb });
@@ -533,11 +621,16 @@ export const useGameStore = create<GameStore>()(
   }),
 );
 
-export const isValidTarget = (verb: TargetVerb, file: GameFile) =>
-  verb === "add" ? isDirty(file) : isRestorable(file);
+/** What follows `git` for a card that needs a file. */
+export const targetCommand = (verb: TargetVerb) =>
+  verb === "unstage" ? "restore --staged" : verb;
 
-export const isUnlocked = (encounter: EncounterConfig, completed: string[]) =>
-  encounter.requires.every((id) => completed.includes(id));
+/** Whether `file`, from the zone the verb works on, can be picked. */
+export const isValidTarget = (verb: TargetVerb, file: GameFile) =>
+  verb === "add" ? isDirty(file) : verb === "restore" ? isRestorable(file) : true;
+
+export const isUnlocked = (node: ChapterNode, completed: string[]) =>
+  !node.requires.length || node.requires.some((id) => completed.includes(id));
 
 export const isFinalStage = (encounter: EncounterConfig) =>
   encounter.id === CHAPTER_1[CHAPTER_1.length - 1].id;

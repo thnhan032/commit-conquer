@@ -1,18 +1,34 @@
-import { CloudUpload, GitCommitHorizontal, type LucideIcon, Plus, Search, Undo2, Zap } from "lucide-react";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import {
+  CloudUpload,
+  GitCommitHorizontal,
+  type LucideIcon,
+  Plus,
+  Search,
+  Undo2,
+  ListMinus,
+  Zap,
+} from "lucide-react";
+import { Fragment, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { strings } from "@/data/strings";
-import { GIT_VERBS, type GitVerb, type LineTone, completeInput } from "@/engine/commandParser";
-import { type Battle, type LogLine, useGameStore } from "@/store/gameStore";
+import { type GitVerb, type LineTone, completeInput } from "@/engine/commandParser";
+import { type Battle, type LogLine, type TargetVerb, useGameStore } from "@/store/gameStore";
 
 const t = strings.terminal;
 
-const CARDS: Record<GitVerb, { Icon: LucideIcon; color: string; cost: number }> = {
-  status: { Icon: Search, color: "text-sky-300", cost: 0 },
-  add: { Icon: Plus, color: "text-emerald-300", cost: 1 },
-  commit: { Icon: GitCommitHorizontal, color: "text-amber-300", cost: 1 },
-  push: { Icon: CloudUpload, color: "text-red-300", cost: 1 },
-  restore: { Icon: Undo2, color: "text-fuchsia-300", cost: 1 },
+type CardId = GitVerb | "unstage";
+
+/** In the order they are dealt. */
+const CARDS: Record<CardId, { Icon: LucideIcon; color: string; cost: number; command: string }> = {
+  status: { Icon: Search, color: "text-sky-300", cost: 0, command: "git status" },
+  add: { Icon: Plus, color: "text-emerald-300", cost: 1, command: "git add" },
+  commit: { Icon: GitCommitHorizontal, color: "text-amber-300", cost: 1, command: "git commit" },
+  push: { Icon: CloudUpload, color: "text-red-300", cost: 1, command: "git push" },
+  restore: { Icon: Undo2, color: "text-fuchsia-300", cost: 1, command: "git restore" },
+  unstage: { Icon: ListMinus, color: "text-cyan-300", cost: 1, command: "git restore --staged" },
 };
+const CARD_IDS = Object.keys(CARDS) as CardId[];
+const needsFile = (id: CardId): id is TargetVerb =>
+  id === "add" || id === "restore" || id === "unstage";
 
 const TONE: Record<LineTone, string> = {
   input: "text-slate-100",
@@ -55,25 +71,25 @@ function ActionCards({ energy, disabled }: { energy: number; disabled: boolean }
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [targeting, cancelTargeting]);
 
-  const play = (verb: GitVerb) => {
-    if (verb === "add" || verb === "restore") toggleTargeting(verb);
+  const play = (verb: CardId) => {
+    if (needsFile(verb)) toggleTargeting(verb);
     else if (verb === "commit") void runCommand(`git commit -m "${strings.cards.commitMessage}"`);
     else void runCommand(`git ${verb}`);
   };
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[repeat(5,minmax(0,1fr))_minmax(130px,0.8fr)] gap-3 bg-zinc-900 px-4 py-3">
-      {GIT_VERBS.map((verb) => {
-        const { Icon, color, cost } = CARDS[verb];
+    <div className="grid min-h-0 flex-1 grid-cols-[repeat(6,minmax(0,1fr))_minmax(96px,0.8fr)] gap-2 bg-zinc-900 px-4 py-3">
+      {CARD_IDS.map((verb) => {
+        const { Icon, color, cost, command } = CARDS[verb];
         const active = targeting === verb;
         return (
           <button
             key={verb}
             type="button"
             disabled={disabled}
-            aria-pressed={verb === "add" || verb === "restore" ? active : undefined}
+            aria-pressed={needsFile(verb) ? active : undefined}
             onClick={() => play(verb)}
-            className={`relative flex min-h-0 min-w-0 flex-col items-center justify-center gap-1 border-2 px-2 transition disabled:cursor-not-allowed disabled:opacity-50 ${
+            className={`relative flex min-h-0 min-w-0 flex-col items-center justify-center gap-1 border-2 px-1 transition disabled:cursor-not-allowed disabled:opacity-50 ${
               cost > energy ? "opacity-50" : ""
             } ${
               active
@@ -97,7 +113,15 @@ function ActionCards({ energy, disabled }: { energy: number; disabled: boolean }
               {cost}
             </span>
             <Icon className={`size-7 shrink-0 ${color}`} aria-hidden />
-            <span className="text-sm font-bold text-slate-100">git {verb}</span>
+            <span className="text-center text-sm font-bold leading-4 text-slate-100">
+              {/* Keeps a flag such as --staged in one piece when the name wraps. */}
+              {command.split(" ").map((word, i) => (
+                <Fragment key={word}>
+                  {i > 0 && " "}
+                  <span className="whitespace-nowrap">{word}</span>
+                </Fragment>
+              ))}
+            </span>
             <span className={`max-w-full text-center text-xs leading-4 ${active ? "text-amber-300" : "text-slate-400"}`}>
               {active ? strings.cards.pickTarget : strings.cards[verb]}
             </span>

@@ -1,5 +1,6 @@
-import { ArrowLeft, BookOpen, Check, Gift, Heart, Lock, Swords } from "lucide-react";
+import { Anvil, ArrowLeft, BookOpen, Check, Gift, Heart, Lock, Swords } from "lucide-react";
 import { useState } from "react";
+import { ForgeModal } from "@/components/map/ForgeModal";
 import { Button } from "@/components/ui/Button";
 import { CheatsheetModal } from "@/components/ui/CheatsheetModal";
 import { ModeBadge } from "@/components/ui/ModeBadge";
@@ -7,23 +8,28 @@ import { RelicBadge } from "@/components/ui/RelicBadge";
 import { Sprite } from "@/components/ui/Sprite";
 import { CHAPTER_1 } from "@/data/chapter1";
 import { strings } from "@/data/strings";
-import type { EncounterConfig } from "@/engine/combatEngine";
+import { type ChapterNode, isEncounter } from "@/engine/combatEngine";
 import { currentSave, isUnlocked, playerFor, useGameStore } from "@/store/gameStore";
 
 type NodeState = "locked" | "unlocked" | "completed";
 
-/** Node centers, in percent of the map canvas. */
-const POSITIONS = [
-  { x: 18, y: 64 },
-  { x: 50, y: 32 },
-  { x: 82, y: 64 },
-];
-/** Path that leads into each node. */
-const EDGES = [
-  null,
-  `M18 64 C 32 64, 34 32, 50 32`,
-  `M50 32 C 66 32, 68 64, 82 64`,
-];
+/** Node centers, in percent of the map canvas: a branch after 1 that merges at 3. */
+const POSITIONS: Record<string, { x: number; y: number }> = {
+  "mini-slime": { x: 9, y: 44 },
+  "toxic-bug": { x: 28, y: 20 },
+  "staging-mimic": { x: 28, y: 68 },
+  "repo-forge": { x: 49, y: 44 },
+  "bloated-golem": { x: 69, y: 44 },
+  "syntax-slime": { x: 90, y: 44 },
+};
+const EDGES = CHAPTER_1.flatMap((to) => to.requires.map((from) => ({ from, to: to.id })));
+
+function edgePath(from: string, to: string) {
+  const a = POSITIONS[from];
+  const b = POSITIONS[to];
+  const mid = (a.x + b.x) / 2;
+  return `M${a.x} ${a.y} C ${mid} ${a.y}, ${mid} ${b.y}, ${b.x} ${b.y}`;
+}
 
 const NODE_STYLE: Record<NodeState, string> = {
   locked: "border-slate-700 bg-slate-900",
@@ -35,7 +41,7 @@ const t = strings.map;
 
 export function ChapterMap() {
   const completed = useGameStore((s) => currentSave(s).completed);
-  const stateOf = (e: EncounterConfig): NodeState =>
+  const stateOf = (e: ChapterNode): NodeState =>
     completed.includes(e.id) ? "completed" : isUnlocked(e, completed) ? "unlocked" : "locked";
   const [selectedId, setSelectedId] = useState(
     () => (CHAPTER_1.find((e) => stateOf(e) === "unlocked") ?? CHAPTER_1[0]).id,
@@ -55,32 +61,34 @@ export function ChapterMap() {
           aria-hidden
           className="absolute inset-0 h-full w-full"
         >
-          {CHAPTER_1.map((e, i) =>
-            EDGES[i] ? (
+          {/* A path lights up once the node it leaves is done, so only the branch taken does. */}
+          {EDGES.map(({ from, to }) => {
+            const walked = completed.includes(from);
+            return (
               <path
-                key={e.id}
-                d={EDGES[i]}
+                key={`${from}-${to}`}
+                d={edgePath(from, to)}
                 fill="none"
                 strokeWidth={4}
-                strokeDasharray={stateOf(e) === "locked" ? "8 8" : undefined}
+                strokeDasharray={walked ? undefined : "8 8"}
                 vectorEffect="non-scaling-stroke"
-                className={stateOf(e) === "locked" ? "stroke-slate-600" : "stroke-emerald-500"}
+                className={walked ? "stroke-emerald-500" : "stroke-slate-600"}
               />
-            ) : null,
-          )}
+            );
+          })}
         </svg>
-        {CHAPTER_1.map((e, i) => (
+        {CHAPTER_1.map((e) => (
           <MapNode
             key={e.id}
-            encounter={e}
+            node={e}
             state={stateOf(e)}
-            position={POSITIONS[i]}
+            position={POSITIONS[e.id]}
             selected={e.id === selectedId}
             onSelect={() => setSelectedId(e.id)}
           />
         ))}
       </section>
-      <PreviewDrawer encounter={selected} state={stateOf(selected)} />
+      <PreviewDrawer key={selected.id} node={selected} state={stateOf(selected)} />
     </div>
   );
 }
@@ -90,7 +98,7 @@ function MapHud() {
   const openMenu = useGameStore((s) => s.openMenu);
   const [showCheatsheet, setShowCheatsheet] = useState(false);
   return (
-    <header className="flex items-center gap-6 border-b border-slate-800 whitespace-nowrap bg-zinc-900 px-5">
+    <header className="flex items-center gap-4 border-b border-slate-800 whitespace-nowrap bg-zinc-900 px-5">
       <Button onClick={openMenu}>
         <ArrowLeft className="size-4" aria-hidden />
         {t.menu}
@@ -98,10 +106,10 @@ function MapHud() {
       <h1 className="font-pixel text-3xl text-emerald-300">{strings.meta.title}</h1>
       <ModeBadge />
       <p className="min-w-0 truncate text-sm text-slate-400">{t.chapter}</p>
-      <div className="ml-auto flex shrink-0 items-center gap-5 text-sm tabular-nums">
+      <div className="ml-auto flex shrink-0 items-center gap-3 text-sm tabular-nums">
         <span className="flex items-center gap-1.5">
           <Heart className="size-4 text-red-400" aria-hidden />
-          {strings.common.hp} {player.maxHp}
+          {strings.common.hp} {player.hp}/{player.maxHp}
         </span>
         <span className="flex items-center gap-1.5">
           <Swords className="size-4 text-amber-300" aria-hidden />
@@ -112,9 +120,10 @@ function MapHud() {
         ) : (
           <span className="text-slate-500">{strings.common.noRelics}</span>
         )}
-        <Button onClick={() => setShowCheatsheet(true)}>
+        <Button onClick={() => setShowCheatsheet(true)} title={strings.common.cheatsheet}>
           <BookOpen className="size-4" aria-hidden />
-          {strings.common.cheatsheet}
+          {/* Icon only where three relics leave no room for the label. */}
+          <span className="max-xl:sr-only">{strings.common.cheatsheet}</span>
         </Button>
       </div>
       {showCheatsheet && <CheatsheetModal onClose={() => setShowCheatsheet(false)} />}
@@ -122,16 +131,28 @@ function MapHud() {
   );
 }
 
+/** The enemy, or the anvil for a rest stop. */
+function NodeArt({ node, className, compact }: { node: ChapterNode; className: string; compact?: boolean }) {
+  if (isEncounter(node)) {
+    const { enemy } = node;
+    return <Sprite name={enemy.sprite} label={enemy.name} compact={compact} className={className} />;
+  }
+  return (
+    <span className={`flex items-center justify-center ${className}`}>
+      <Anvil role="img" aria-label={node.title} className="size-3/4 text-amber-300" />
+    </span>
+  );
+}
+
 interface MapNodeProps {
-  encounter: EncounterConfig;
+  node: ChapterNode;
   state: NodeState;
   position: { x: number; y: number };
   selected: boolean;
   onSelect: () => void;
 }
 
-function MapNode({ encounter, state, position, selected, onSelect }: MapNodeProps) {
-  const { enemy } = encounter;
+function MapNode({ node, state, position, selected, onSelect }: MapNodeProps) {
   return (
     <button
       type="button"
@@ -139,19 +160,17 @@ function MapNode({ encounter, state, position, selected, onSelect }: MapNodeProp
       aria-pressed={selected}
       style={{ left: `${position.x}%`, top: `${position.y}%` }}
       // The box is centered on the path; the caption hangs below it.
-      className="group absolute -translate-x-1/2 -translate-y-14"
+      className="group absolute -translate-x-1/2 -translate-y-12"
     >
       <span
-        className={`relative mx-auto flex size-28 items-center justify-center border-4 transition-transform group-hover:scale-105 ${NODE_STYLE[state]} ${
+        className={`relative mx-auto flex size-24 items-center justify-center border-4 transition-transform group-hover:scale-105 ${NODE_STYLE[state]} ${
           selected ? "outline-2 outline-offset-4 outline-slate-200" : ""
         }`}
       >
-        <Sprite
-          name={enemy.sprite}
-          label={enemy.name}
-         
+        <NodeArt
+          node={node}
           compact
-          className={`size-24 ${state === "locked" ? "brightness-0 opacity-50" : ""}`}
+          className={`size-20 ${state === "locked" ? "brightness-0 opacity-50" : ""}`}
         />
         {state !== "unlocked" && (
           <span
@@ -163,43 +182,54 @@ function MapNode({ encounter, state, position, selected, onSelect }: MapNodeProp
           </span>
         )}
       </span>
-      <span className="mt-4 block bg-slate-950 px-2 font-pixel text-2xl leading-6 text-slate-100">
-        {encounter.stage}. {encounter.title}
+      <span className="mt-2 block whitespace-nowrap bg-slate-950 px-2 font-pixel text-xl leading-5 text-slate-100">
+        {node.step}. {node.title}
       </span>
-      <span className="block bg-slate-950 px-2 text-xs text-slate-400">
-        {t.kinds[encounter.kind]} · {t[state]}
+      <span className="block whitespace-nowrap bg-slate-950 px-1 text-[11px] leading-4 text-slate-400">
+        {t.kinds[node.kind]} · {t[state]}
       </span>
     </button>
   );
 }
 
-function PreviewDrawer({ encounter, state }: { encounter: EncounterConfig; state: NodeState }) {
+function PreviewDrawer({ node, state }: { node: ChapterNode; state: NodeState }) {
   const startBattle = useGameStore((s) => s.startBattle);
-  const { enemy } = encounter;
-  const blocker = CHAPTER_1.find((e) => encounter.requires.includes(e.id));
+  const [forging, setForging] = useState(false);
+  const blockers = CHAPTER_1.filter((e) => node.requires.includes(e.id)).map((e) => e.title);
+  // A rest stop can only be used once.
+  const spent = !isEncounter(node) && state === "completed";
+  const action = isEncounter(node)
+    ? state === "completed"
+      ? t.replay
+      : t.enter
+    : spent
+      ? t.restUsed
+      : t.enterRest;
   return (
     <section
       aria-live="polite"
       className="grid min-h-52 grid-cols-[auto_minmax(0,1fr)_240px_auto] items-center gap-8 border-t border-slate-800 bg-zinc-900 px-8 py-5"
     >
-      <Sprite name={enemy.sprite} label={enemy.name} className="size-32" />
+      <NodeArt node={node} className="size-32" />
       <div>
         <p className="text-xs text-amber-300">
-          {t.kinds[encounter.kind]} · {encounter.subtitle}
+          {t.kinds[node.kind]} · {node.subtitle}
         </p>
         <h2 className="font-pixel text-4xl text-slate-100">
-          {enemy.name}{" "}
-          <span className="text-2xl text-red-300">
-            {enemy.maxHp} {strings.common.hp}
-          </span>
+          {node.title}{" "}
+          {isEncounter(node) && (
+            <span className="text-2xl text-red-300">
+              {node.enemy.maxHp} {strings.common.hp}
+            </span>
+          )}
         </h2>
-        <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-300">{encounter.briefing}</p>
+        <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-300">{node.briefing}</p>
       </div>
       <div className="space-y-3 text-xs">
         <div>
           <p className="mb-1.5 text-slate-400">{t.practice}</p>
           <div className="flex flex-wrap gap-1.5">
-            {encounter.commands.map((c) => (
+            {node.commands.map((c) => (
               <code key={c} className="border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-emerald-300">
                 {c}
               </code>
@@ -210,23 +240,24 @@ function PreviewDrawer({ encounter, state }: { encounter: EncounterConfig; state
           <p className="mb-1 text-slate-400">{strings.common.reward}</p>
           <p className="flex items-center gap-1.5 text-sm text-amber-300">
             <Gift className="size-4" aria-hidden />
-            {encounter.reward.label}
+            {node.reward.label}
           </p>
         </div>
       </div>
       <div className="w-52 text-center">
         <Button
           variant="primary"
-          disabled={state === "locked"}
-          onClick={() => startBattle(encounter)}
+          disabled={state === "locked" || spent}
+          onClick={() => (isEncounter(node) ? startBattle(node) : setForging(true))}
           className="w-full py-3! font-pixel text-3xl! font-normal!"
         >
-          [{state === "completed" ? t.replay : t.enter}]
+          [{action}]
         </Button>
-        {state === "locked" && blocker && (
-          <p className="mt-2 text-xs text-slate-400">{t.lockedHint(blocker.title)}</p>
+        {state === "locked" && blockers.length > 0 && (
+          <p className="mt-2 text-xs text-slate-400">{t.lockedHint(blockers)}</p>
         )}
       </div>
+      {forging && !isEncounter(node) && <ForgeModal node={node} onClose={() => setForging(false)} />}
     </section>
   );
 }

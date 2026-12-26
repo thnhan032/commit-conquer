@@ -147,6 +147,35 @@ export function stageFiles(git: GitState, names: string[]): GitState {
   };
 }
 
+export function unstageFiles(git: GitState, names: string[]): GitState {
+  const picked = new Set(names);
+  const moving = git.stagingArea.filter((f) => picked.has(f.name));
+  return {
+    ...git,
+    stagingArea: git.stagingArea.filter((f) => !moving.includes(f)),
+    workingDir: [...git.workingDir, ...moving],
+  };
+}
+
+/** Put new files straight into the Staging Area; what does not fit lands in the Working Directory. */
+export function injectStaged(
+  git: GitState,
+  specs: FileSpec[],
+  capacity: number,
+): { git: GitState; added: GameFile[]; staged: GameFile[] } {
+  const injected = injectFiles(git, specs);
+  const staged = injected.added.slice(0, Math.max(0, capacity - git.stagingArea.length));
+  return {
+    added: injected.added,
+    staged,
+    git: {
+      ...injected.git,
+      workingDir: injected.git.workingDir.filter((f) => !staged.includes(f)),
+      stagingArea: [...injected.git.stagingArea, ...staged],
+    },
+  };
+}
+
 export function commitStaged(
   git: GitState,
   message: string,

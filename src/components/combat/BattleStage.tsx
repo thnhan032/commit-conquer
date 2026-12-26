@@ -2,7 +2,6 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Bug, Shield, Swords, Trash2, Zap } from "lucide-react";
 import { Fighter, useTimedPose } from "@/components/combat/Fighter";
 import { HpBar } from "@/components/ui/HpBar";
-import { RelicBadge } from "@/components/ui/RelicBadge";
 import { Sprite } from "@/components/ui/Sprite";
 import { strings } from "@/data/strings";
 import { CLI_BONUS, type EnemyIntent, MAX_ENERGY, cleanCommitBonus } from "@/engine/combatEngine";
@@ -55,32 +54,16 @@ export function BattleStage({ battle }: { battle: Battle }) {
               <div className="min-w-0 flex-1">
                 <HpBar hp={player.hp} maxHp={player.maxHp} />
               </div>
-              {combat.block > 0 && (
-                <motion.span
-                  key={combat.block}
-                  initial={{ scale: 1.5 }}
-                  animate={{ scale: 1 }}
-                  title={t.block}
-                  className="flex shrink-0 items-center gap-0.5 border border-sky-400 bg-sky-950 px-1 text-xs font-bold leading-4 tabular-nums text-sky-200"
-                >
-                  <Shield className="size-3.5" aria-label={t.block} />
-                  {combat.block}
-                </motion.span>
-              )}
+              <BlockBadge block={combat.block} title={t.block} />
             </div>
-            <div className="mt-1.5 flex items-center justify-between gap-2">
+            <div className="mt-1.5">
               <EnergyMeter energy={combat.energy} />
-              <div className="flex gap-1.5">
-                {player.relics.map((r) => (
-                  <RelicBadge key={r.id} relic={r} tooltip="above" />
-                ))}
-              </div>
             </div>
           </div>
         </div>
 
         <div className="mt-4 flex h-[72%] min-w-0 flex-row-reverse items-start gap-6 pl-3 pr-[6vw]">
-          <Fighter fx={fx} side="enemy">
+          <Fighter fx={fx} side="enemy" shielded={combat.enemyBlock > 0}>
             <Sprite
               name={enemy.sprite}
               label={enemy.name}
@@ -90,7 +73,12 @@ export function BattleStage({ battle }: { battle: Battle }) {
           <div className="min-w-0 max-w-72 flex-1 space-y-2">
             <div className="border border-slate-600 bg-slate-950/80 px-3 py-2">
               <p className="font-pixel text-2xl leading-6">{enemy.name}</p>
-              <HpBar hp={enemy.hp} maxHp={encounter.enemy.maxHp} />
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <HpBar hp={enemy.hp} maxHp={encounter.enemy.maxHp} />
+                </div>
+                <BlockBadge block={combat.enemyBlock} title={t.enemyBlock} />
+              </div>
             </div>
             <IntentBadge intent={enemy.intent} />
           </div>
@@ -114,6 +102,22 @@ export function BattleStage({ battle }: { battle: Battle }) {
   );
 }
 
+function BlockBadge({ block, title }: { block: number; title: string }) {
+  if (block <= 0) return null;
+  return (
+    <motion.span
+      key={block}
+      initial={{ scale: 1.5 }}
+      animate={{ scale: 1 }}
+      title={title}
+      className="flex shrink-0 items-center gap-0.5 border border-sky-400 bg-sky-950 px-1 text-xs font-bold leading-4 tabular-nums text-sky-200"
+    >
+      <Shield className="size-3.5" aria-label={title} />
+      {block}
+    </motion.span>
+  );
+}
+
 function EnergyMeter({ energy }: { energy: number }) {
   return (
     <p
@@ -121,7 +125,8 @@ function EnergyMeter({ energy }: { energy: number }) {
       aria-label={`${t.energy}: ${energy}/${MAX_ENERGY}`}
       className="flex items-center gap-1 text-sm font-bold tabular-nums text-amber-300"
     >
-      {Array.from({ length: MAX_ENERGY }, (_, i) => (
+      {/* A relic can push Energy past the usual maximum. */}
+      {Array.from({ length: Math.max(MAX_ENERGY, energy) }, (_, i) => (
         <span
           key={i}
           className={`flex size-6 items-center justify-center rounded-full border transition-all ${
@@ -141,7 +146,7 @@ function EnergyMeter({ energy }: { energy: number }) {
 }
 
 function IntentBadge({ intent }: { intent: EnemyIntent }) {
-  const files = intent.actions.flatMap((a) => (a.type === "inject" ? a.files : []));
+  const files = intent.actions.flatMap((a) => ("files" in a ? a.files : []));
   return (
     <div className="animate-glow border border-amber-400/70 bg-slate-950/90 px-3 py-1.5">
       <p className="flex items-center gap-2 text-sm font-bold text-amber-300">
@@ -153,6 +158,9 @@ function IntentBadge({ intent }: { intent: EnemyIntent }) {
         )}
         {files.some((f) => f.status === "poisoned") && (
           <Bug className="size-4 text-fuchsia-400" aria-hidden />
+        )}
+        {intent.actions.some((a) => a.type === "block") && (
+          <Shield className="size-4 text-sky-300" aria-hidden />
         )}
         {t.nextIntent}: {intent.label}
       </p>

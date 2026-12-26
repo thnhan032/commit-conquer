@@ -5,6 +5,7 @@ import { MODE_ICONS } from "@/components/ui/ModeBadge";
 import { Modal } from "@/components/ui/Modal";
 import { Sprite } from "@/components/ui/Sprite";
 import { CHAPTER_1 } from "@/data/chapter1";
+import { isEncounter } from "@/engine/combatEngine";
 import { strings } from "@/data/strings";
 import { type ControlMode, type Save, useGameStore } from "@/store/gameStore";
 
@@ -19,7 +20,7 @@ export function MainMenu() {
   const save = saves[controlMode];
   const hasSave = save.started;
   const [confirming, setConfirming] = useState(false);
-  const boss = CHAPTER_1[CHAPTER_1.length - 1].enemy;
+  const boss = CHAPTER_1.filter(isEncounter).at(-1)!.enemy;
 
   return (
     <div className="relative flex h-full flex-col items-center justify-center gap-7 overflow-y-auto bg-[radial-gradient(circle_at_1px_1px,rgb(51_65_85/0.45)_1px,transparent_0)] bg-[size:28px_28px] p-6">

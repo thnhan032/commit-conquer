@@ -98,7 +98,54 @@ const KEYBOARD: PixelArt = {
   ],
 };
 
+/** A chest that is not a chest. */
+const MIMIC: PixelArt = {
+  palette: { k: "#0f172a", w: "#8b5a2b", d: "#5f3b1c", y: "#d9a441", t: "#f1f5f9", r: "#e0565b", e: "#a3e635" },
+  rows: [
+    "................",
+    "....kkkkkkkk....",
+    "..kkwwwwwwwwkk..",
+    ".kwwewwwwwwewwk.",
+    ".kwwwwwwwwwwwwk.",
+    ".kyyyyyyyyyyyyk.",
+    ".ktktktktktktkk.",
+    ".kkkkkkkkkkkkkk.",
+    ".kkkrrrrrrkkkkk.",
+    ".kktktktktktktk.",
+    ".kyyyyykkyyyyyk.",
+    ".kddddkyykddddk.",
+    ".kdddddkkdddddk.",
+    ".kddddddddddddk.",
+    ".kkkkkkkkkkkkkk.",
+    "................",
+  ],
+};
+
+const GOLEM: PixelArt = {
+  palette: { k: "#0f172a", g: "#8b93a1", l: "#c3c9d4", d: "#5b6270", y: "#fbbf24" },
+  rows: [
+    "......kkkk......",
+    ".....kllggk.....",
+    ".....kygygk.....",
+    "..kkkkggggkkkk..",
+    ".kllgkkkkkkggdk.",
+    "klggggllgggggddk",
+    "klggglllggggdddk",
+    "kggkgggggggdkddk",
+    "kggkgggddggdkddk",
+    "kddkggddddddkddk",
+    "kkkkgdddddddkkkk",
+    "...kgggkkgddk...",
+    "...kggdk.kgddk..",
+    "..klggdk.klgddk.",
+    "..kddddk.kddddk.",
+    "..kkkkkk.kkkkkk.",
+  ],
+};
+
 export const PIXEL_ART: Record<string, PixelArt> = {
+  "mob-mimic": MIMIC,
+  "elite-golem": GOLEM,
   "hero-idle": HERO,
   "mob-slime": SLIME,
   "boss-slime": BOSS,
