@@ -1,0 +1,64 @@
+import { Check, Lock } from "lucide-react";
+import { Modal } from "@/components/ui/Modal";
+import { CHAPTERS, type Chapter, isChapterDone, isChapterOpen } from "@/data/chapters";
+import { strings } from "@/data/strings";
+import { currentSave, useGameStore } from "@/store/gameStore";
+
+const t = strings.map;
+
+/** The chapter selector behind the map header's button. */
+export function ChapterModal({ onClose }: { onClose: () => void }) {
+  const save = useGameStore(currentSave);
+  const selectChapter = useGameStore((s) => s.selectChapter);
+
+  const statusOf = (chapter: Chapter) => {
+    if (!isChapterOpen(chapter, save.completed)) return t.chapterLocked(chapter.id - 1);
+    if (!chapter.nodes.length) return t.chapterSoon;
+    if (chapter.id === save.chapter) return t.chapterCurrent;
+    return isChapterDone(chapter, save.completed) ? t.chapterDone : t.chapterOpen;
+  };
+
+  return (
+    <Modal title={t.selectChapter} titleClass="text-emerald-300" onClose={onClose}>
+      <p className="mt-2 text-sm leading-6 text-slate-300">{t.chapterReset}</p>
+      <ul className="mt-4 space-y-2">
+        {CHAPTERS.map((chapter) => {
+          const playable = chapter.nodes.length > 0 && isChapterOpen(chapter, save.completed);
+          const done = chapter.nodes.filter((n) => save.completed.includes(n.id)).length;
+          return (
+            <li key={chapter.id}>
+              <button
+                type="button"
+                disabled={!playable}
+                aria-current={chapter.id === save.chapter || undefined}
+                onClick={() => {
+                  selectChapter(chapter.id);
+                  onClose();
+                }}
+                className={`flex w-full items-center gap-4 border-2 bg-slate-800 p-3 text-left transition-colors enabled:hover:bg-slate-700 disabled:opacity-50 ${
+                  chapter.id === save.chapter ? "border-sky-400" : "border-slate-700"
+                }`}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block font-pixel text-2xl leading-6 text-slate-100">
+                    {t.chapter(chapter.id, chapter.title)}
+                  </span>
+                  <span className="mt-1 block text-xs text-slate-400">{statusOf(chapter)}</span>
+                </span>
+                {playable && (
+                  <span className="text-xs tabular-nums text-amber-300">
+                    {t.chapterProgress(done, chapter.nodes.length)}
+                  </span>
+                )}
+                {!playable && <Lock className="size-4 text-slate-400" aria-hidden />}
+                {isChapterDone(chapter, save.completed) && (
+                  <Check className="size-4 text-emerald-400" aria-hidden />
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </Modal>
+  );
+}

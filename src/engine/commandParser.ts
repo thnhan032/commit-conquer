@@ -1,17 +1,23 @@
 import { fileStat } from "@/data/fileStats";
 import { strings } from "@/data/strings";
-import { RESTORE_ALL_COST, STAGING_CAP } from "./combatEngine";
+import { MAX_SIDE_BRANCHES, RESTORE_ALL_COST, STAGING_CAP } from "./combatEngine";
 import {
   type Commit,
   type GameFile,
   type GitState,
   commitStaged,
+  createBranch,
   dirtyFiles,
   isRestorable,
   isUseful,
+  MAIN,
+  mergeBranch,
   pushCommits,
   restoreFiles,
+  sideBranches,
   stageFiles,
+  switchBranch,
+  unmergedCommits,
   unpushedCommits,
   unstageFiles,
 } from "./gitSimulator";
@@ -36,10 +42,30 @@ export interface OutputLine {
 }
 
 export type GitVerb = "status" | "add" | "commit" | "push" | "restore";
-/** `unstage` is `git restore --staged`; `end` is not Git at all: it ends the player turn. */
-export type Verb = GitVerb | "unstage" | "end";
+/** Git verbs that only work from the branching chapter on. `checkout` is an alias of `switch`. */
+export type BranchVerb = "switch" | "merge";
+/**
+ * `unstage` is `git restore --staged`. `resolve` and `end` are not Git at all: one picks
+ * a side of a merge conflict, the other ends the player turn.
+ */
+export type Verb = GitVerb | BranchVerb | "unstage" | "resolve" | "end";
 const END_WORDS = ["end", "next"];
 export const GIT_VERBS: GitVerb[] = ["status", "add", "commit", "push", "restore"];
+const BRANCH_VERBS = ["switch", "merge"];
+const SIDES = ["ours", "theirs"] as const;
+export type Side = (typeof SIDES)[number];
+
+/** What the chapter and the hero's relics change about the commands. */
+export interface CommandRules {
+  chapter: number;
+  /** Energy price of `git switch -c`. */
+  branchCost: number;
+}
+
+export const DEFAULT_RULES: CommandRules = { chapter: 1, branchCost: 1 };
+/** First chapter with `git switch` and `git merge`. */
+export const BRANCHING_CHAPTER = 2;
+export const canBranch = ({ chapter }: CommandRules) => chapter >= BRANCHING_CHAPTER;
 
 export type CommandResult =
   | { ok: false; lines: OutputLine[] }
@@ -54,6 +80,10 @@ export type CommandResult =
       pushed?: Commit[];
       /** Number of files cleansed. Only for `git restore`. */
       restored?: number;
+      /** The new commit. Only for `git commit`. */
+      commit?: Commit;
+      /** The side that was kept. Only for `resolve`. */
+      side?: Side;
     };
 
 const t = strings.parser;
@@ -111,13 +141,19 @@ export function executeCommand(
   energy = Number.POSITIVE_INFINITY,
   /** The hero's attack, which `git status` prints next to weapon files. */
   atk?: number,
+  rules: CommandRules = DEFAULT_RULES,
 ): CommandResult {
-  const result = parseCommand(git, input, atk);
+  const result = parseCommand(git, input, atk, rules);
   if (!result.ok || result.cost <= energy) return result;
   return energy < 1 ? fail(t.noEnergy) : fail(t.notEnoughEnergy(result.cost, energy), t.energyHint);
 }
 
-function parseCommand(git: GitState, input: string, atk?: number): CommandResult {
+function parseCommand(
+  git: GitState,
+  input: string,
+  atk: number | undefined,
+  rules: CommandRules,
+): CommandResult {
   const tokens = tokenize(input);
   if (!tokens) return fail(t.unclosedQuote, t.unclosedQuoteHint);
   const [program, verb, ...args] = tokens;
@@ -126,8 +162,15 @@ function parseCommand(git: GitState, input: string, atk?: number): CommandResult
       ? fail(t.endArgs)
       : { ok: true, verb: "end", git, cost: 0, lines: [line(t.ended)] };
   }
+  const branching = canBranch(rules);
+  const help = t.missingVerbHint(rules.chapter, branching);
+  if (program === "resolve" && branching) return runResolve(git, [verb, ...args].filter(Boolean));
   if (program !== "git") return fail(t.notGit(program ?? ""), t.notGitHint);
-  if (!verb) return fail(t.missingVerb, t.missingVerbHint);
+  if (!verb) return fail(t.missingVerb, help);
+  // Anything that moves a branch has to wait until the merge is finished.
+  if (git.merging && ["commit", "push", "switch", "checkout", "merge"].includes(verb)) {
+    return fail(t.mergeUnfinished, t.resolveHint);
+  }
   switch (verb) {
     case "status":
       return args.length ? fail(t.statusArgs) : runStatus(git, atk);
@@ -139,15 +182,119 @@ function parseCommand(git: GitState, input: string, atk?: number): CommandResult
       return runPush(git, args);
     case "restore":
       return runRestore(git, args);
-    default:
-      return fail(t.unknownVerb(verb), t.missingVerbHint);
+    case "switch":
+    case "checkout":
+      if (branching) return runSwitch(git, verb, args, rules);
+      break;
+    case "merge":
+      if (branching) return runMerge(git, args);
+      break;
   }
+  return fail(t.unknownVerb(verb, rules.chapter), help);
+}
+
+const BRANCH_NAME = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,11}$/;
+
+/** `git switch <branch>` moves HEAD for free; with `-c` (or `checkout -b`) it creates it first. */
+function runSwitch(
+  git: GitState,
+  verb: "switch" | "checkout",
+  args: string[],
+  rules: CommandRules,
+): CommandResult {
+  const createFlags = verb === "switch" ? ["-c", "--create"] : ["-b"];
+  const create = createFlags.includes(args[0]);
+  const [name, ...rest] = create ? args.slice(1) : args;
+  const command = `git ${verb}${create ? ` ${args[0]}` : ""}`;
+  if (name?.startsWith("-")) return fail(t.unsupportedFlag(command, name), t.switchHint);
+  if (!name || rest.length) return fail(t.switchNeedsName(command), t.switchHint);
+  const exists = Object.hasOwn(git.branches, name);
+
+  if (create) {
+    if (exists) return fail(t.branchExists(name), t.branchExistsHint(name));
+    if (!BRANCH_NAME.test(name) || name === "HEAD") return fail(t.branchNameBad(name), t.switchHint);
+    if (sideBranches(git).length >= MAX_SIDE_BRANCHES) {
+      return fail(t.branchLimit(MAX_SIDE_BRANCHES), t.branchLimitHint(sideBranches(git)));
+    }
+    return {
+      ok: true,
+      verb: "switch",
+      git: createBranch(git, name),
+      cost: rules.branchCost,
+      lines: [line(t.created(name), "success")],
+    };
+  }
+
+  if (!exists) {
+    // Real Git would treat this as restoring a file.
+    return git.workingDir.some((f) => f.name === name)
+      ? fail(t.checkoutFile(name), t.restoreNothingHint)
+      : fail(t.noBranch(name), t.noBranchHint(name));
+  }
+  if (name === git.HEAD) return fail(t.alreadyOn(name));
+  return {
+    ok: true,
+    verb: "switch",
+    git: switchBranch(git, name),
+    cost: 0,
+    lines: [line(t.switched(name), "success")],
+  };
+}
+
+function runMerge(git: GitState, args: string[]): CommandResult {
+  const flag = args.find((a) => a.startsWith("-"));
+  if (flag) return fail(t.unsupportedFlag("git merge", flag), t.mergeHint);
+  const [branch, ...rest] = args;
+  if (!branch || rest.length) return fail(t.mergeNeedsName, t.mergeHint);
+  if (!Object.hasOwn(git.branches, branch)) return fail(t.noBranch(branch), t.noBranchHint(branch));
+  if (git.HEAD !== MAIN) return fail(t.mergeNotOnMain(git.HEAD), t.mergeNotOnMainHint);
+  if (branch === MAIN) return fail(t.mergeSelf, t.mergeHint);
+  const incoming = unmergedCommits(git, branch);
+  if (!incoming.length) return fail(t.mergeUpToDate(branch), t.mergeUpToDateHint(branch));
+  if (git.conflict) {
+    return {
+      ok: true,
+      verb: "merge",
+      git: { ...git, merging: branch },
+      cost: 1,
+      lines: [line(t.conflict(git.conflict), "error"), line(t.resolveHint, "hint")],
+    };
+  }
+  return {
+    ok: true,
+    verb: "merge",
+    git: mergeBranch(git, branch, { burst: true }).git,
+    cost: 1,
+    lines: [line(t.merged(branch, incoming.length), "success"), line(t.burstReady, "hint")],
+  };
+}
+
+/** Finish a merge that stopped on a conflict, keeping the new branch (`ours`) or main (`theirs`). */
+function runResolve(git: GitState, args: string[]): CommandResult {
+  if (!git.merging) return fail(t.resolveNothing);
+  const [side, ...rest] = args;
+  if (rest.length || !SIDES.includes(side as Side)) return fail(t.resolveUsage, t.resolveHint);
+  const ours = side === "ours";
+  return {
+    ok: true,
+    verb: "resolve",
+    side: side as Side,
+    git: mergeBranch(git, git.merging, { burst: ours }).git,
+    cost: 0,
+    lines: [line(ours ? t.resolvedOurs(git.merging) : t.resolvedTheirs, "success")],
+  };
 }
 
 function runStatus(git: GitState, atk?: number): CommandResult {
   const dirty = dirtyFiles(git);
   const ahead = unpushedCommits(git).length;
-  const lines = [line(t.onBranch(ahead))];
+  const lines = [line(t.onBranch(git.HEAD, ahead))];
+  for (const branch of sideBranches(git)) {
+    const waiting = unmergedCommits(git, branch).length;
+    if (waiting) lines.push(line(t.awaitingMerge(branch, waiting), "hint"));
+  }
+  if (git.merging) lines.push(line(t.mergeUnfinished, "error"), line(t.resolveHint, "hint"));
+  else if (git.conflict) lines.push(line(t.conflictAhead(git.conflict), "hint"));
   if (git.stagingArea.length) {
     lines.push(line(t.stagedHeader), ...git.stagingArea.map((f) => fileLine(f, atk)));
   }
@@ -225,26 +372,32 @@ function runCommit(git: GitState, args: string[]): CommandResult {
   }
   const { git: next, commit } = commitStaged(git, message.trim());
   const lines = [
-    line(t.committed(commit.id, commit.message, commit.files.length), "success"),
+    line(t.committed(commit.branch, commit.id, commit.message, commit.files.length), "success"),
   ];
   if (commit.isPoisoned) lines.push(line(t.committedPoison, "poison"));
   else if (commit.files.some((f) => f.status === "trash")) {
     lines.push(line(t.committedTrash, "trash"));
   }
-  return { ok: true, verb: "commit", git: next, lines, cost: 1 };
+  return { ok: true, verb: "commit", git: next, commit, lines, cost: 1 };
 }
 
 function runPush(git: GitState, args: string[]): CommandResult {
   const flag = args.find((a) => a.startsWith("-"));
   if (flag) return fail(t.unsupportedFlag("git push", flag), t.pushHint);
-  if (args.length && args.join(" ") !== "origin main") {
-    return fail(t.pushTarget(args.join(" ")), t.pushHint);
-  }
+  const explicit = args.join(" ") === "origin main";
+  if (args.length && !explicit) return fail(t.pushTarget(args.join(" ")), t.pushHint);
+  // A bare `git push` would push the branch checked out, and the game only has origin/main.
+  if (git.HEAD !== MAIN && !explicit) return fail(t.pushOffMain(git.HEAD), t.pushOffMainHint);
   const { git: next, pushed } = pushCommits(git);
   if (!pushed.length) {
+    const unmerged = sideBranches(git).find((b) => unmergedCommits(git, b).length);
     return fail(
       t.pushNothing,
-      git.stagingArea.length ? t.pushNothingStagedHint : t.pushNothingHint,
+      unmerged
+        ? t.pushNothingMergeHint(unmerged)
+        : git.stagingArea.length
+          ? t.pushNothingStagedHint
+          : t.pushNothingHint,
     );
   }
   return {
@@ -324,14 +477,20 @@ function runRestore(git: GitState, args: string[]): CommandResult {
 export function completeInput(
   git: GitState,
   input: string,
+  rules: CommandRules = DEFAULT_RULES,
 ): { input: string; candidates: string[] } {
+  const branching = canBranch(rules);
   const parts = input.trimStart().split(/\s+/);
   const last = parts[parts.length - 1];
   let pool: string[] = [];
   let suffix = " ";
-  if (parts.length === 1) pool = ["git", "end"];
+  if (parts.length === 1) pool = git.merging ? ["git", "end", "resolve"] : ["git", "end"];
+  else if (parts[0] === "resolve" && git.merging && parts.length === 2) pool = [...SIDES];
   else if (parts[0] !== "git") return { input, candidates: [] };
-  else if (parts.length === 2) pool = GIT_VERBS;
+  else if (parts.length === 2) pool = branching ? [...GIT_VERBS, ...BRANCH_VERBS] : GIT_VERBS;
+  else if (branching && ["switch", "checkout", "merge"].includes(parts[1]) && parts.length === 3) {
+    pool = Object.keys(git.branches).filter((b) => b !== git.HEAD);
+  }
   else if (parts[1] === "add" || parts[1] === "restore") {
     const typed = parts.slice(2, -1);
     const unstaging = typed.some((p) => STAGED_FLAGS.includes(p));

@@ -35,10 +35,48 @@ export const strings = {
     notGit: (cmd: string) => `"${cmd}" không phải lệnh Git.`,
     notGitHint: "Lệnh bắt đầu bằng git, hoặc gõ end để qua lượt.",
     missingVerb: "Bạn muốn git làm gì? Lệnh còn thiếu hành động.",
-    missingVerbHint: "Chương 1 có: status, add, commit, push, restore, restore --staged",
-    unknownVerb: (verb: string) => `"git ${verb}" chưa mở khóa ở Chương 1 (hoặc bị gõ sai).`,
-    unsupportedFlag: (cmd: string, flag: string) =>
-      `"${cmd}" ở Chương 1 chưa hỗ trợ tùy chọn "${flag}".`,
+    missingVerbHint: (chapter: number, branching: boolean) =>
+      `Chương ${chapter} có: status, add, commit, push, restore, restore --staged${
+        branching ? ", switch, merge" : ""
+      }`,
+    unknownVerb: (verb: string, chapter: number) =>
+      `"git ${verb}" chưa mở khóa ở Chương ${chapter} (hoặc bị gõ sai).`,
+    unsupportedFlag: (cmd: string, flag: string) => `"${cmd}" chưa hỗ trợ tùy chọn "${flag}".`,
+
+    switchNeedsName: (cmd: string) => `"${cmd}" cần đúng một tên nhánh.`,
+    switchHint: "Thử: git switch -c hotfix để tạo nhánh, git switch main để quay về.",
+    branchExists: (b: string) => `Nhánh "${b}" đã tồn tại.`,
+    branchExistsHint: (b: string) => `Chuyển sang nó bằng: git switch ${b}`,
+    branchNameBad: (b: string) => `"${b}" không dùng làm tên nhánh được (tối đa 12 ký tự, không dấu cách).`,
+    branchLimit: (n: number) => `Trong game, repo chỉ chứa tối đa ${n} nhánh phụ.`,
+    branchLimitHint: (names: string[]) => `Dùng lại nhánh có sẵn: git switch ${names.join(" hoặc ")}`,
+    created: (b: string) => `Switched to a new branch '${b}'`,
+    switched: (b: string) => `Switched to branch '${b}'`,
+    alreadyOn: (b: string) => `Bạn đang ở nhánh "${b}" rồi.`,
+    noBranch: (b: string) => `Không có nhánh nào tên "${b}".`,
+    noBranchHint: (b: string) => `Tạo mới bằng: git switch -c ${b}`,
+    checkoutFile: (f: string) => `"${f}" là file, không phải nhánh. Game dùng git restore để khôi phục file.`,
+    mergeNeedsName: "git merge cần đúng một tên nhánh.",
+    mergeHint: "Thử: git switch main, rồi git merge hotfix",
+    mergeNotOnMain: (b: string) => `Bạn đang ở "${b}". git merge gộp VÀO nhánh đang đứng.`,
+    mergeNotOnMainHint: "Trong game chỉ merge vào main: git switch main trước.",
+    mergeSelf: "Không thể merge main vào chính nó.",
+    mergeUpToDate: (b: string) => `Already up to date. main đã có mọi commit của "${b}".`,
+    mergeUpToDateHint: (b: string) => `Commit thêm trên nhánh đó trước: git switch ${b}`,
+    merged: (b: string, n: number) => `Merge branch '${b}' into main: nhập ${n} commit.`,
+    burstReady: "MERGE BURST sẵn sàng: git push để gây thêm 40% sát thương.",
+    conflict: (f: string) => `CONFLICT (content): Merge conflict in ${f}`,
+    conflictAhead: (f: string) => `main có thay đổi mới ở ${f}: lần merge tới sẽ bị conflict.`,
+    mergeUnfinished: "Đang merge dở dang. Phải xử lý conflict xong đã.",
+    resolveHint: "Gõ: resolve ours (giữ nhánh mới) hoặc resolve theirs (giữ main)",
+    resolveNothing: "Không có conflict nào cần xử lý.",
+    resolveUsage: "resolve cần chọn đúng một bên.",
+    resolvedOurs: (b: string) => `Giữ code của '${b}'. Merge xong, commit được Merge Burst.`,
+    resolvedTheirs: "Giữ code trên main. Merge xong, không có Burst nhưng bạn được thêm giáp.",
+    awaitingMerge: (b: string, n: number) => `Nhánh ${b}: ${n} commit chờ merge vào main.`,
+    pushOffMain: (b: string) => `Bạn đang ở "${b}". Game chỉ push main.`,
+    pushOffMainHint: "git switch main, git merge nhánh đó, rồi git push.",
+    pushNothingMergeHint: (b: string) => `Commit đang nằm trên nhánh ${b}: git switch main, rồi git merge ${b}`,
 
     noEnergy: "Hết Energy! Hãy bấm [Qua lượt] (hoặc gõ end).",
     notEnoughEnergy: (cost: number, energy: number) =>
@@ -48,10 +86,10 @@ export const strings = {
     ended: "Bạn kết thúc lượt.",
 
     statusArgs: "git status không cần thêm gì phía sau. Chỉ gõ: git status",
-    onBranch: (ahead: number) =>
+    onBranch: (branch: string, ahead: number) =>
       ahead
-        ? `Đang ở nhánh main, có ${ahead} commit chưa push lên origin/main.`
-        : "Đang ở nhánh main, đồng bộ với origin/main.",
+        ? `Đang ở nhánh ${branch}. main có ${ahead} commit chưa push lên origin/main.`
+        : `Đang ở nhánh ${branch}. main đồng bộ với origin/main.`,
     stagedHeader: "Đã stage, sẵn sàng commit:",
     unstagedHeader: "Thay đổi chưa stage:",
     treeClean: "Working Directory sạch, không có gì để commit.",
@@ -89,7 +127,8 @@ export const strings = {
     commitNothingStaged: "Staging Area đang trống nên không có gì để commit.",
     commitNothingStagedHint: "Commit chỉ lấy file đã stage. Chạy git add <file> trước.",
     commitTreeCleanHint: "Bạn đã commit hết rồi. Dùng git push để tung chiêu!",
-    committed: (id: string, m: string, n: number) => `[main ${id}] ${m} (${n} file)`,
+    committed: (branch: string, id: string, m: string, n: number) =>
+      `[${branch} ${id}] ${m} (${n} file)`,
     committedPoison: "Commit này NHIỄM ĐỘC: push lên sẽ vô hiệu và phản đòn 15 HP.",
     committedTrash: "Commit này lẫn file rác nên hiệu lực bị giảm.",
 
@@ -122,6 +161,15 @@ export const strings = {
 
   hints: {
     sampleMessage: "thêm đòn tấn công",
+    resolveOurs: "Đang conflict. Giữ nhánh mới để commit được Merge Burst (+40% sát thương).",
+    resolveTheirs: "Kẻ địch sắp đánh mạnh. Giữ main để bỏ Burst và nhận thêm giáp.",
+    branchLocked: "main đang bị khóa: commit thẳng vào đó sẽ bị phản đòn 15 HP. Sang nhánh phụ trước.",
+    branchArmor: "Giáp địch chỉ vỡ bởi Merge Burst. Commit file tấn công trên nhánh phụ rồi merge về.",
+    holdStaged: "Không đủ Energy để commit an toàn. File vẫn nằm trong Staging Area cho lượt sau.",
+    backToMain: "Không có gì buộc phải rẽ nhánh. Quay về main cho đỡ tốn lượt merge (0 Energy).",
+    backToMerge: "Nhánh phụ có commit chờ sẵn. Quay về main để merge (0 Energy).",
+    merge: "Gộp nhánh vào main. Commit được merge sẽ có Merge Burst khi push.",
+    pushBurst: "Merge Burst đã sẵn sàng. Push để gây thêm 40% sát thương.",
     end: "Bạn đã hết Energy. Commit chưa push vẫn được giữ lại, lượt sau push chung để lấy Combo.",
     endIdle: "Không còn việc gì đáng tốn Energy ở lượt này. Hãy qua lượt.",
     lethal: "Các commit đang chờ đủ sức hạ gục kẻ địch. Push ngay!",
@@ -176,7 +224,15 @@ export const strings = {
 
   map: {
     menu: "Menu",
-    chapter: "Chương 1: Vùng Đất Commit",
+    chapter: (n: number, title: string) => `Chương ${n}: ${title}`,
+    selectChapter: "Chọn Chương",
+    chapterReset: "Mỗi chương bắt đầu lại từ đầu: phần thưởng và HP chỉ tính trong chương đó.",
+    chapterDone: "Đã hoàn thành",
+    chapterOpen: "Sẵn sàng",
+    chapterCurrent: "Đang xem",
+    chapterSoon: "Sắp ra mắt",
+    chapterLocked: (n: number) => `Hạ trùm Chương ${n} để mở khóa.`,
+    chapterProgress: (done: number, total: number) => `${done}/${total} màn`,
     kinds: { mob: "Quái nhỏ", side: "Nhiệm vụ phụ", rest: "Trạm nghỉ", elite: "Tiểu Boss", boss: "Boss" },
     locked: "Chưa mở khóa",
     unlocked: "Sẵn sàng",
@@ -191,7 +247,7 @@ export const strings = {
   },
 
   forge: {
-    intro: "Chọn một. Lựa chọn giữ nguyên đến hết Chương 1.",
+    intro: (chapter: number) => `Chọn một. Lựa chọn giữ nguyên đến hết Chương ${chapter}.`,
     stashTitle: "Nghỉ ngơi",
     stashCommand: "git stash",
     stashLore: "Cất việc dang dở sang một bên và thở một chút.",
@@ -202,6 +258,7 @@ export const strings = {
     rebaseLore: "Viết lại nền móng cho mọi đòn đánh sau này.",
     attack: (from: number, to: number) => `ATK ${from} → ${to} cho mỗi file tấn công`,
     later: "Để sau",
+    alreadyFull: "Máu đang đầy, không cần nghỉ",
   },
 
   combat: {
@@ -220,6 +277,26 @@ export const strings = {
     hero: "Vibe Coder",
     enemyBlock: "Giáp của địch: chặn sát thương cho đến khi bị phá hết",
     stagedIn: (n: number) => `+${n} STAGED`,
+    mergeBurst: "MERGE BURST!",
+    armorHolds: "cần Merge Burst",
+    armorBroken: "GIÁP VỠ!",
+    burstArmor: "Giáp dày: chặn mọi đòn thường, chỉ Merge Burst phá được",
+    branchLock: "BRANCH LOCK!",
+    lockFloat: "🔒 main",
+    phaseTwo: "GIAI ĐOẠN 2!",
+    pierceNote: "xuyên giáp",
+    mainLocked: (n: number) => `main bị khóa · còn ${n} lượt`,
+    mainChanged: (f: string) => `main đã sửa ${f}`,
+    switchTo: (b: string) => `git switch ${b}`,
+    currentBranch: (b: string) => `Đang ở nhánh ${b}`,
+    conflictTitle: (f: string) => `⚔️ Conflict: ${f}`,
+    conflictBody: (b: string) => `Cả main và ${b} cùng sửa file này. Giữ bản nào để merge xong?`,
+    keepOurs: "Giữ nhánh mới (Ours)",
+    keepOursNote: (percent: number) => `Commit của nhánh được Merge Burst +${percent}%`,
+    keepTheirs: "Giữ main (Theirs)",
+    keepTheirsNote: (block: number) => `Không có Burst, nhận +${block} giáp`,
+    conflictRealGit: "Lưu ý: ngoài đời, đang ở main thì --ours là main, ngược với tên nút trong game.",
+    conflictTyped: "Hoặc gõ: resolve ours · resolve theirs",
     nextIntent: "Lượt tới",
     recoil: "POISON RECOIL!",
     miss: "VÔ HIỆU",
@@ -256,7 +333,7 @@ export const strings = {
   },
 
   terminal: {
-    prompt: "vibe-coder@main $",
+    prompt: (branch: string) => `vibe-coder@${branch} $`,
     label: "Terminal Git",
     placeholder: "gõ lệnh git, hoặc end để qua lượt. Tab tự điền, ↑↓ lịch sử",
     waiting: "đang xử lý lượt đấu...",
@@ -281,6 +358,14 @@ export const strings = {
       `${enemy} lén nhét vào Staging Area: ${files}. Kiểm tra trước khi commit!`,
     enemyArmor: (enemy: string, n: number) => `${enemy} bồi thêm ${n} giáp.`,
     armorHit: (n: number) => `Giáp địch chặn ${n}.`,
+    armorBroken: (enemy: string) => `Merge Burst đập vỡ giáp của ${enemy}!`,
+    lockRecoil: (n: number) => `main đang bị khóa! Commit thẳng vào main, bạn bị phản đòn ${n} HP.`,
+    guard: (n: number) => `Code ổn định trên main che cho bạn: +${n} giáp.`,
+    lock: (enemy: string, turns: number) => `${enemy} khóa nhánh main trong ${turns} lượt.`,
+    enemyConflict: (enemy: string, file: string) =>
+      `${enemy} sửa ${file} trên main. Lần merge tới sẽ conflict.`,
+    enemyPierce: (enemy: string, n: number) => `${enemy} phun độc xuyên giáp, bạn mất ${n} HP.`,
+    enrage: (enemy: string) => `${enemy} nổi điên và sang giai đoạn hai!`,
     newTurn: (n: number, missed: number, block: number) =>
       missed
         ? `Lượt ${n}: Working Directory đầy, lỡ mất ${missed} file mới! Hãy dọn rác hoặc dùng bớt file.`
@@ -297,6 +382,9 @@ export const strings = {
     pushTitle: "Đẩy mọi commit đang chờ rồi kết thúc lượt ngay. Energy còn lại sẽ mất.",
     restore: "Dọn rác, độc",
     unstage: "Gỡ khỏi Staging",
+    lockedMain: "main khóa: -15 HP",
+    switch: (b: string) => `Tạo nhánh ${b}`,
+    merge: (b: string) => `Gộp ${b} vào main`,
     pickTarget: "Chọn file · Esc",
     cost: (n: number) => `Tốn ${n} Energy`,
     /** Message the `git commit` card uses. */
@@ -309,11 +397,10 @@ export const strings = {
     loseTitle: "THẤT BẠI",
     loseBody:
       "Hãy nhìn Lượt tới của kẻ địch: dựng giáp trước đòn mạnh, và dọn file nhiễm độc trước khi nó lây lan.",
-    chapterTitle: "HOÀN THÀNH CHƯƠNG 1",
-    chapterBody: "Bạn đã nắm vững vòng lặp add → commit → push, biết dọn repo bằng restore và gỡ file khỏi Staging bằng restore --staged.",
+    chapterTitle: (n: number) => `HOÀN THÀNH CHƯƠNG ${n}`,
+    nextChapter: (n: number) => `Sang Chương ${n}`,
     toMap: "Về bản đồ",
     retry: "Thử lại",
-    replay: "Chơi lại Chương 1",
     stats: {
       turns: "Số lượt",
       commands: "Lệnh đã chạy",
@@ -338,6 +425,20 @@ export const strings = {
       ["git restore --staged <file>", "Gỡ một file khỏi Staging Area về Working Directory. Nội dung file giữ nguyên."],
       ["git restore --staged .", "Gỡ mọi file khỏi Staging Area. Trong game: tốn 2 Energy."],
     ],
+    branchRows: [
+      ["git switch -c <nhánh>", "Tạo nhánh mới và chuyển sang đó (git checkout -b). Trong game: 1 Energy."],
+      ["git switch <nhánh>", "Chuyển nhánh (git checkout). Trong game: miễn phí."],
+      ["git merge <nhánh>", "Gộp nhánh vào main. Trong game: 1 Energy, commit được merge có Merge Burst."],
+      ["resolve ours / theirs", "Lệnh riêng của game để chọn bên khi conflict: ours = nhánh mới, theirs = main."],
+    ],
+    branchRules: [
+      "Merge Burst: commit đi vào main bằng git merge gây thêm 40% sát thương khi push.",
+      "main bị khóa: commit thẳng vào main bị phản đòn 15 HP. Commit trên nhánh phụ rồi merge thì an toàn.",
+      "Conflict: giữ nhánh mới để có Burst, hoặc giữ main để bỏ Burst và nhận 12 giáp.",
+      "Game chỉ push main. Commit trên nhánh phụ phải merge trước.",
+    ],
+    branchRealGit:
+      "Git thật sẽ fast-forward nếu main chưa đổi; game luôn tạo merge commit (như --no-ff). Khi conflict lúc đang ở main, --ours của Git thật là main và --theirs là nhánh được gộp, ngược với tên trong game, và bạn sửa file rồi git add, git commit.",
     rulesTitle: "Luật chiến đấu",
     rules: [
       "Mỗi lượt có 3 Energy. status miễn phí; commit và push tốn 1; add, restore và restore --staged tốn 1 cho mỗi file.",
