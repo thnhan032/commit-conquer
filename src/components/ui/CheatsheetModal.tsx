@@ -5,7 +5,7 @@ import { Modal } from "./Modal";
 export function CheatsheetModal({ onClose }: { onClose: () => void }) {
   const t = strings.cheatsheet;
   return (
-    <Modal title={t.title} onClose={onClose}>
+    <Modal title={t.title} onClose={onClose} wide>
       <p className="mt-3 border border-slate-700 bg-slate-950 px-3 py-2 text-xs leading-5 text-sky-300">
         {t.flow}
       </p>

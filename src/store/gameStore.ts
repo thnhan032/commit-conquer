@@ -10,15 +10,16 @@ import {
   applyReward,
   createCombat,
   createPlayer,
-  resolveEnemyTurn,
+  COMBO_MULTIPLIER,
+  resolveEndTurn,
   resolvePush,
 } from "@/engine/combatEngine";
 import { type OutputLine, executeCommand } from "@/engine/commandParser";
 import {
-  type Commit,
   type GameFile,
   type GitState,
   createGitState,
+  isCleanCommit,
   isDirty,
   isRestorable,
 } from "@/engine/gitSimulator";
@@ -28,13 +29,37 @@ export type Pose = "idle" | "attack" | "hit";
 export type ControlMode = "cards" | "terminal";
 /** Commands whose card needs a file picked before it can run. */
 export type TargetVerb = "add" | "restore";
-export type FloatTone = "damage" | "poison" | "muted" | "file";
+export type FloatTone = "damage" | "poison" | "muted" | "file" | "block" | "heal";
+
+export interface Float {
+  target: "hero" | "enemy";
+  text: string;
+  tone: FloatTone;
+  /** Small tag above the number, e.g. CRIT!. It also makes the number bigger. */
+  badge?: string;
+  /** Second, smaller line, e.g. how much block was used up. */
+  note?: string;
+}
+
+/** A tint on the hero: powered-up attack, poison damage, or relief after a cleanse. */
+export type Aura = "power" | "poison" | "relief";
 
 export interface Fx {
+  /** Unique per beat, so the same effect twice in a row plays twice. */
   key: number;
   hero: Pose;
   enemy: Pose;
-  float?: { target: "hero" | "enemy"; text: string; tone: FloatTone };
+  /** At most one per target. */
+  floats?: Float[];
+  /** Big text across the stage, e.g. a push combo. */
+  banner?: string;
+  /** A slash arc across the enemy. */
+  slash?: boolean;
+  /** The energy barrier goes up, or takes a hit. */
+  barrier?: "raise" | "block";
+  aura?: Aura;
+  /** Working Directory cards that react to this beat. */
+  files?: { kind: "infected" | "cleansed"; ids: string[] };
 }
 
 export interface BattleStats {
@@ -113,13 +138,17 @@ const EMPTY_STATS: BattleStats = {
   damage: 0,
 };
 const IDLE: Omit<Fx, "key"> = { hero: "idle", enemy: "idle" };
-const WINDUP_MS = 340;
+/** As long as the attack pose lasts. */
+const WINDUP_MS = 350;
 const IMPACT_MS = 700;
 const LOG_LIMIT = 200;
 
 let nextId = 1;
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-const isClean = (c: Commit) => !c.isPoisoned && c.files.every((f) => f.status === "weapon");
+const infection = (files: GameFile[]): Fx["files"] => ({
+  kind: "infected",
+  ids: files.filter((f) => f.status === "poisoned").map((f) => f.id),
+});
 const appendLog = (log: LogLine[], lines: OutputLine[]) =>
   [...log, ...lines.map((l) => ({ ...l, id: nextId++ }))].slice(-LOG_LIMIT);
 
@@ -145,55 +174,103 @@ interface EventView {
 }
 
 /** How one combat event looks: who winds up, what floats, what gets logged. */
-function present(event: CombatEvent, enemy: string): EventView {
+function present(event: CombatEvent, enemy: string, combo: boolean): EventView {
   const t = strings.terminal;
+  const c = strings.combat;
   switch (event.type) {
-    case "hit":
+    case "combo": {
+      const banner = c.comboBanner(COMBO_MULTIPLIER);
       return {
-        windup: { hero: "attack", enemy: "idle" },
+        windup: { ...IDLE, banner },
+        impact: { ...IDLE, banner },
+        line: { text: t.combo, tone: "hint" },
+      };
+    }
+    case "strike": {
+      const { damage, block, heal } = event.effect;
+      const floats: Float[] = [];
+      const crit = damage > 0 && event.commit.files.some((f) => f.status === "buff");
+      if (damage) {
+        const badge = [crit && c.crit, combo && c.comboBanner(COMBO_MULTIPLIER)]
+          .filter(Boolean)
+          .join(" ");
+        floats.push({ target: "enemy", text: `-${damage} HP`, tone: "damage", badge: badge || undefined });
+      }
+      const gains = [block && c.gainBlock(block), heal && c.gainHp(heal)].filter(Boolean);
+      if (gains.length) {
+        floats.push({ target: "hero", text: gains.join(" "), tone: block ? "block" : "heal" });
+      }
+      if (!floats.length) floats.push({ target: "hero", text: c.miss, tone: "muted" });
+      return {
+        windup: {
+          hero: damage ? "attack" : "idle",
+          enemy: "idle",
+          aura: crit || combo ? "power" : undefined,
+        },
         impact: {
           hero: "idle",
-          enemy: event.amount ? "hit" : "idle",
-          float: event.amount
-            ? { target: "enemy", text: `-${event.amount} HP`, tone: "damage" }
-            : { target: "enemy", text: strings.combat.miss, tone: "muted" },
+          enemy: damage ? "hit" : "idle",
+          slash: damage > 0,
+          barrier: block ? "raise" : undefined,
+          floats,
         },
-        line: {
-          text: event.amount ? t.hit(event.commit.id, event.amount) : t.noDamage(event.commit.id),
-          tone: "combat",
-        },
+        line: { text: t.strike(event.commit.id, damage, block, heal), tone: "combat" },
       };
+    }
     case "recoil":
       return {
         windup: { hero: "attack", enemy: "idle" },
         impact: {
           hero: "hit",
           enemy: "idle",
-          float: {
-            target: "hero",
-            text: `${strings.combat.recoil} -${event.amount} HP`,
-            tone: "poison",
-          },
+          aura: "poison",
+          floats: [{ target: "hero", text: `${c.recoil} -${event.amount} HP`, tone: "poison" }],
         },
         line: { text: t.recoil(event.commit.id, event.amount), tone: "poison" },
       };
-    case "enemyAttack":
+    case "poison":
       return {
-        windup: { hero: "idle", enemy: "attack" },
+        windup: IDLE,
         impact: {
           hero: "hit",
           enemy: "idle",
-          float: { target: "hero", text: `-${event.amount} HP`, tone: "damage" },
+          aura: "poison",
+          files: event.infected && infection([event.infected]),
+          floats: [{ target: "hero", text: c.pierced(event.amount), tone: "poison" }],
         },
-        line: { text: t.enemyAttack(enemy, event.amount), tone: "combat" },
+        line: {
+          text: t.poison(
+            event.files.map((f) => f.name).join(", "),
+            event.amount,
+            event.infected?.name,
+          ),
+          tone: "poison",
+        },
       };
+    case "enemyAttack": {
+      const note = event.blocked ? c.loseBlock(event.blocked) : undefined;
+      return {
+        windup: { hero: "idle", enemy: "attack" },
+        impact: {
+          hero: event.amount ? "hit" : "idle",
+          enemy: "idle",
+          barrier: event.blocked ? "block" : undefined,
+          floats: [
+            event.amount
+              ? { target: "hero", text: `-${event.amount} HP`, tone: "damage", note }
+              : { target: "hero", text: c.blockedAll, tone: "block", note },
+          ],
+        },
+        line: { text: t.enemyAttack(enemy, event.amount, event.blocked), tone: "combat" },
+      };
+    }
     case "inject":
       return {
         windup: { hero: "idle", enemy: "attack" },
         impact: {
-          hero: "idle",
-          enemy: "idle",
-          float: { target: "enemy", text: strings.combat.injected(event.files.length), tone: "file" },
+          ...IDLE,
+          files: infection(event.files),
+          floats: [{ target: "enemy", text: c.injected(event.files.length), tone: "file" }],
         },
         line: {
           text: t.enemyInject(enemy, event.files.map((f) => f.name).join(", ")),
@@ -250,17 +327,19 @@ const createGame: StateCreator<GameStore> = (set, get) => {
   /** Returns false when the battle was left or restarted midway. */
   async function playEvents(battleId: number, events: CombatEvent[]): Promise<boolean> {
     const alive = () => get().battle?.id === battleId;
+    const combo = events.some((e) => e.type === "combo");
     for (const event of events) {
       if (!alive()) return false;
-      const view = present(event, get().battle!.encounter.enemy.name);
+      const view = present(event, get().battle!.encounter.enemy.name, combo);
       patchBattle(() => ({ fx: { ...view.windup, key: nextId++ } }));
       await wait(WINDUP_MS);
       if (!alive()) return false;
       patchBattle((b) => ({
         fx: { ...view.impact, key: nextId++ },
-        git: event.type === "inject" ? event.git : b.git,
+        git: "git" in event ? event.git : b.git,
         combat: {
           ...b.combat,
+          block: event.block,
           player: { ...b.combat.player, hp: event.playerHp },
           enemy: { ...b.combat.enemy, hp: event.enemyHp },
         },
@@ -300,12 +379,19 @@ const createGame: StateCreator<GameStore> = (set, get) => {
     });
   }
 
-  async function resolveTurn(attack: ReturnType<typeof resolvePush>) {
-    const battle = get().battle!;
-    if (!(await playEvents(battle.id, attack.events))) return;
-    if (attack.combat.status !== "ongoing") return finishBattle(attack.combat);
+  async function playPush({ combat, events }: ReturnType<typeof resolvePush>) {
+    if (!(await playEvents(get().battle!.id, events))) return;
+    if (combat.status !== "ongoing") return finishBattle(combat);
+    if (combat.energy < 1) {
+      get().print([{ text: strings.terminal.autoEnd, tone: "info" }]);
+      return playEndTurn();
+    }
+    patchBattle(() => ({ combat, phase: "player", fx: { ...IDLE, key: nextId++ } }));
+  }
 
-    const reply = resolveEnemyTurn(attack.combat, get().battle!.git, battle.encounter);
+  async function playEndTurn() {
+    const battle = get().battle!;
+    const reply = resolveEndTurn(battle.combat, battle.git, battle.encounter);
     if (!(await playEvents(battle.id, reply.events))) return;
     if (reply.combat.status !== "ongoing") return finishBattle(reply.combat);
 
@@ -316,7 +402,7 @@ const createGame: StateCreator<GameStore> = (set, get) => {
       fx: { ...IDLE, key: nextId++ },
       stats: { ...b.stats, turns: reply.combat.turn },
       log: appendLog(b.log, [
-        { text: strings.terminal.newTurn(reply.combat.turn), tone: "info" },
+        { text: strings.terminal.newTurn(reply.combat.turn, reply.missed), tone: reply.missed ? "hint" : "info" },
       ]),
     }));
   }
@@ -362,9 +448,9 @@ const createGame: StateCreator<GameStore> = (set, get) => {
     exitToMap: () => set({ battle: null, targeting: null, input: "" }),
     runCommand: async (raw) => {
       const input = raw.trim();
-      const { battle } = get();
+      const { battle, controlMode } = get();
       if (!input || battle?.phase !== "player") return;
-      const result = executeCommand(battle.git, input);
+      const result = executeCommand(battle.git, input, battle.combat.energy);
       set((s) => ({
         input: "",
         targeting: null,
@@ -376,24 +462,38 @@ const createGame: StateCreator<GameStore> = (set, get) => {
       }));
       if (!result.ok) return;
 
-      const pushed = result.pushed ?? [];
-      const attack = resolvePush(battle.combat, pushed, {
-        cli: get().controlMode === "terminal",
-      });
+      const { verb, git, cost, pushed = [], restored = 0 } = result;
+      const combat = { ...battle.combat, energy: battle.combat.energy - cost };
+      const attack = resolvePush(combat, pushed, { cli: controlMode === "terminal" });
+      // `restoreFiles` replaces exactly the files it cleans.
+      const cleansed = battle.git.workingDir
+        .filter((f) => verb === "restore" && !git.workingDir.includes(f))
+        .map((f) => f.id);
+      const relief: Fx | undefined = cleansed.length
+        ? {
+            ...IDLE,
+            key: nextId++,
+            aura: cleansed.length > 1 ? "relief" : undefined,
+            files: { kind: "cleansed", ids: cleansed },
+          }
+        : undefined;
       patchBattle((b) => ({
-        git: result.git,
+        git,
+        combat,
+        fx: relief ?? b.fx,
         hintLevel: 0,
-        statusTick: b.statusTick + (result.verb === "status" ? 1 : 0),
-        phase: result.verb === "push" ? "resolving" : "player",
+        statusTick: b.statusTick + (verb === "status" ? 1 : 0),
+        phase: verb === "push" || verb === "end" ? "resolving" : "player",
         stats: {
           ...b.stats,
-          restored: b.stats.restored + (result.restored ?? 0),
-          cleanCommits: b.stats.cleanCommits + pushed.filter(isClean).length,
+          restored: b.stats.restored + restored,
+          cleanCommits: b.stats.cleanCommits + pushed.filter(isCleanCommit).length,
           poisonedCommits: b.stats.poisonedCommits + pushed.filter((c) => c.isPoisoned).length,
-          damage: b.stats.damage + battle.combat.enemy.hp - attack.combat.enemy.hp,
+          damage: b.stats.damage + combat.enemy.hp - attack.combat.enemy.hp,
         },
       }));
-      if (result.verb === "push") await resolveTurn(attack);
+      if (verb === "push") await playPush(attack);
+      else if (verb === "end") await playEndTurn();
     },
     print: (lines) => patchBattle((b) => ({ log: appendLog(b.log, lines) })),
     setInput: (input) => set({ input }),
@@ -403,8 +503,8 @@ const createGame: StateCreator<GameStore> = (set, get) => {
       const { battle, targeting, runCommand } = get();
       if (battle?.phase !== "player") return;
       if (targeting === verb) return set({ targeting: null });
-      // Nothing to click: run the command anyway so the player is told why.
-      if (!battle.git.workingDir.some((f) => isValidTarget(verb, f))) {
+      // No energy or nothing to click: run the command anyway so the player is told why.
+      if (battle.combat.energy < 1 || !battle.git.workingDir.some((f) => isValidTarget(verb, f))) {
         void runCommand(`git ${verb} .`);
         return;
       }

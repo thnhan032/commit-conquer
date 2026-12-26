@@ -13,7 +13,7 @@ export function HpBar({ hp, maxHp }: { hp: number; maxHp: number }) {
         aria-valuenow={hp}
         aria-valuemin={0}
         aria-valuemax={maxHp}
-        className="h-3 min-w-24 flex-1 border border-slate-600 bg-slate-950 p-px"
+        className="h-3 min-w-10 flex-1 border border-slate-600 bg-slate-950 p-px"
       >
         <motion.div
           className={`h-full transition-colors ${color}`}

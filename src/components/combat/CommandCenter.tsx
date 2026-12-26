@@ -1,4 +1,4 @@
-import { CloudUpload, GitCommitHorizontal, type LucideIcon, Plus, Search, Undo2 } from "lucide-react";
+import { CloudUpload, GitCommitHorizontal, type LucideIcon, Plus, Search, Undo2, Zap } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { strings } from "@/data/strings";
 import { GIT_VERBS, type GitVerb, type LineTone, completeInput } from "@/engine/commandParser";
@@ -6,12 +6,12 @@ import { type Battle, type LogLine, useGameStore } from "@/store/gameStore";
 
 const t = strings.terminal;
 
-const CARDS: Record<GitVerb, { Icon: LucideIcon; color: string }> = {
-  status: { Icon: Search, color: "text-sky-300" },
-  add: { Icon: Plus, color: "text-emerald-300" },
-  commit: { Icon: GitCommitHorizontal, color: "text-amber-300" },
-  push: { Icon: CloudUpload, color: "text-red-300" },
-  restore: { Icon: Undo2, color: "text-fuchsia-300" },
+const CARDS: Record<GitVerb, { Icon: LucideIcon; color: string; cost: number }> = {
+  status: { Icon: Search, color: "text-sky-300", cost: 0 },
+  add: { Icon: Plus, color: "text-emerald-300", cost: 1 },
+  commit: { Icon: GitCommitHorizontal, color: "text-amber-300", cost: 1 },
+  push: { Icon: CloudUpload, color: "text-red-300", cost: 1 },
+  restore: { Icon: Undo2, color: "text-fuchsia-300", cost: 1 },
 };
 
 const TONE: Record<LineTone, string> = {
@@ -20,7 +20,10 @@ const TONE: Record<LineTone, string> = {
   success: "text-emerald-300",
   error: "text-red-400",
   hint: "text-amber-300",
-  weapon: "text-emerald-300",
+  weapon: "text-orange-300",
+  shield: "text-sky-300",
+  buff: "text-yellow-300",
+  heal: "text-emerald-300",
   trash: "text-zinc-400",
   poison: "text-fuchsia-300",
   combat: "text-orange-300",
@@ -32,7 +35,7 @@ export function CommandCenter({ battle }: { battle: Battle }) {
     <section className="flex min-h-0 flex-col bg-slate-950">
       {controlMode === "cards" ? (
         <>
-          <ActionCards disabled={battle.phase !== "player"} />
+          <ActionCards energy={battle.combat.energy} disabled={battle.phase !== "player"} />
           <CommandTicker log={battle.log} />
         </>
       ) : (
@@ -42,7 +45,7 @@ export function CommandCenter({ battle }: { battle: Battle }) {
   );
 }
 
-function ActionCards({ disabled }: { disabled: boolean }) {
+function ActionCards({ energy, disabled }: { energy: number; disabled: boolean }) {
   const { targeting, runCommand, toggleTargeting, cancelTargeting } = useGameStore();
 
   useEffect(() => {
@@ -59,9 +62,9 @@ function ActionCards({ disabled }: { disabled: boolean }) {
   };
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-5 gap-3 bg-zinc-900 px-4 py-3">
+    <div className="grid min-h-0 flex-1 grid-cols-[repeat(5,minmax(0,1fr))_minmax(130px,0.8fr)] gap-3 bg-zinc-900 px-4 py-3">
       {GIT_VERBS.map((verb) => {
-        const { Icon, color } = CARDS[verb];
+        const { Icon, color, cost } = CARDS[verb];
         const active = targeting === verb;
         return (
           <button
@@ -70,12 +73,23 @@ function ActionCards({ disabled }: { disabled: boolean }) {
             disabled={disabled}
             aria-pressed={verb === "add" || verb === "restore" ? active : undefined}
             onClick={() => play(verb)}
-            className={`flex min-h-0 min-w-0 flex-col items-center justify-center gap-1 border-2 px-2 transition disabled:cursor-not-allowed disabled:opacity-50 ${
+            className={`relative flex min-h-0 min-w-0 flex-col items-center justify-center gap-1 border-2 px-2 transition disabled:cursor-not-allowed disabled:opacity-50 ${
+              cost > energy ? "opacity-50" : ""
+            } ${
               active
                 ? "-translate-y-1 animate-glow border-amber-400 bg-slate-700"
                 : "border-slate-700 bg-slate-800 enabled:hover:-translate-y-1 enabled:hover:border-slate-400 enabled:hover:bg-slate-700"
             }`}
           >
+            <span
+              title={strings.cards.cost(cost)}
+              className={`absolute left-1.5 top-1.5 flex items-center gap-0.5 rounded-full px-1.5 text-xs font-bold leading-5 ${
+                cost ? "bg-amber-500 text-slate-950" : "bg-slate-700 text-slate-300"
+              }`}
+            >
+              <Zap className="size-3 fill-current" aria-label={strings.combat.energy} />
+              {cost}
+            </span>
             <Icon className={`size-7 shrink-0 ${color}`} aria-hidden />
             <span className="text-sm font-bold text-slate-100">git {verb}</span>
             <span className={`max-w-full truncate text-xs ${active ? "text-amber-300" : "text-slate-400"}`}>
@@ -84,6 +98,17 @@ function ActionCards({ disabled }: { disabled: boolean }) {
           </button>
         );
       })}
+      <button
+        type="button"
+        disabled={disabled}
+        title={strings.combat.endTurnTitle}
+        onClick={() => void runCommand("end")}
+        className={`border-2 border-emerald-400 bg-emerald-500 px-2 font-pixel text-3xl leading-7 text-slate-950 transition enabled:hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50 ${
+          energy < 1 && !disabled ? "animate-target" : ""
+        }`}
+      >
+        [{strings.combat.endTurn}]
+      </button>
     </div>
   );
 }
@@ -93,8 +118,8 @@ function CommandTicker({ log }: { log: LogLine[] }) {
   const lastInput = log.findLastIndex((l) => l.tone === "input");
   const command = log[lastInput]?.text;
   const output = log.slice(lastInput + 1);
-  // `status` lists files and `push` narrates the fight: only the latest line fits.
-  const shown = /^git (status|push)/.test(command ?? "") ? output.slice(-1) : output;
+  // These print many lines or narrate the fight: only the latest line fits.
+  const shown = /^(git (status|push)|end|next)/.test(command ?? "") ? output.slice(-1) : output;
   const text = shown.map((l) => l.text).join(" ");
   return (
     <div

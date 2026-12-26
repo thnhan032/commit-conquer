@@ -1,47 +1,21 @@
-import { AnimatePresence, type TargetAndTransition, motion } from "framer-motion";
-import type { ReactNode } from "react";
-import { Bug, Swords, Trash2 } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Bug, Shield, Swords, Trash2, Zap } from "lucide-react";
+import { Fighter, useTimedPose } from "@/components/combat/Fighter";
 import { HpBar } from "@/components/ui/HpBar";
 import { RelicBadge } from "@/components/ui/RelicBadge";
 import { Sprite } from "@/components/ui/Sprite";
 import { strings } from "@/data/strings";
-import { CLI_BONUS, type EnemyIntent, cleanCommitBonus } from "@/engine/combatEngine";
-import { type Battle, type FloatTone, type Fx, type Pose, useGameStore } from "@/store/gameStore";
+import { CLI_BONUS, type EnemyIntent, MAX_ENERGY, cleanCommitBonus } from "@/engine/combatEngine";
+import { type Battle, useGameStore } from "@/store/gameStore";
 
 const t = strings.combat;
-
-const FLOAT_COLOR: Record<FloatTone, string> = {
-  damage: "text-red-400",
-  poison: "text-fuchsia-400",
-  muted: "text-slate-300",
-  file: "text-amber-300",
-};
-
-/** `direction` points toward the opponent: 1 = up-right (hero), -1 = down-left (enemy). */
-function poseMotion(pose: Pose, direction: 1 | -1): TargetAndTransition {
-  if (pose === "attack") {
-    return {
-      x: [0, -12 * direction, 90 * direction, 0],
-      y: [0, 4 * direction, -24 * direction, 0],
-      transition: { duration: 0.62, times: [0, 0.2, 0.55, 1] },
-    };
-  }
-  if (pose === "hit") {
-    return {
-      x: [0, -10, 10, -8, 8, 0],
-      y: 0,
-      opacity: [1, 0.4, 1, 0.4, 1],
-      transition: { duration: 0.45 },
-    };
-  }
-  return { x: 0, y: 0, opacity: 1 };
-}
 
 export function BattleStage({ battle }: { battle: Battle }) {
   const { combat, fx, encounter } = battle;
   const { player, enemy } = combat;
   const bonus = cleanCommitBonus(player);
   const controlMode = useGameStore((s) => s.controlMode);
+  const heroPose = useTimedPose(fx.key, fx.hero);
   return (
     <section className="relative min-h-0 overflow-hidden bg-linear-to-b from-slate-900 via-slate-900 to-slate-800">
       <div
@@ -52,9 +26,9 @@ export function BattleStage({ battle }: { battle: Battle }) {
       {/* Each side owns half of the stage, so the two HUDs can never meet. */}
       <div className="absolute inset-0 grid grid-cols-2 grid-rows-1">
         <div className="mb-3 flex h-[76%] min-w-0 items-end gap-6 self-end pl-[6vw] pr-3">
-          <Fighter fx={fx} side="hero">
+          <Fighter fx={fx} side="hero" shielded={combat.block > 0}>
             <Sprite
-              name={`hero-${fx.hero}`}
+              name={`hero-${heroPose}`}
               base="hero-idle"
               label={t.hero}
               className="h-full w-full object-bottom"
@@ -77,14 +51,31 @@ export function BattleStage({ battle }: { battle: Battle }) {
                 )}
               </span>
             </div>
-            <HpBar hp={player.hp} maxHp={player.maxHp} />
-            {player.relics.length > 0 && (
-              <div className="mt-1.5 flex gap-1.5">
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <HpBar hp={player.hp} maxHp={player.maxHp} />
+              </div>
+              {combat.block > 0 && (
+                <motion.span
+                  key={combat.block}
+                  initial={{ scale: 1.5 }}
+                  animate={{ scale: 1 }}
+                  title={t.block}
+                  className="flex shrink-0 items-center gap-0.5 border border-sky-400 bg-sky-950 px-1 text-xs font-bold leading-4 tabular-nums text-sky-200"
+                >
+                  <Shield className="size-3.5" aria-label={t.block} />
+                  {combat.block}
+                </motion.span>
+              )}
+            </div>
+            <div className="mt-1.5 flex items-center justify-between gap-2">
+              <EnergyMeter energy={combat.energy} />
+              <div className="flex gap-1.5">
                 {player.relics.map((r) => (
                   <RelicBadge key={r.id} relic={r} tooltip="above" />
                 ))}
               </div>
-            )}
+            </div>
           </div>
         </div>
 
@@ -105,46 +96,47 @@ export function BattleStage({ battle }: { battle: Battle }) {
           </div>
         </div>
       </div>
+      <AnimatePresence>
+        {fx.banner && (
+          <motion.p
+            key={fx.banner}
+            className="pointer-events-none absolute left-1/2 top-1/3 z-30 whitespace-nowrap border-y-4 border-amber-300 bg-slate-950/90 px-10 py-1 font-pixel text-6xl text-amber-300"
+            initial={{ opacity: 0, x: "-50%", scale: 2 }}
+            animate={{ opacity: 1, x: "-50%", scale: 1, rotate: -3 }}
+            exit={{ opacity: 0, x: "-50%", scale: 0.8 }}
+            transition={{ type: "spring", stiffness: 420, damping: 20 }}
+          >
+            {fx.banner}
+          </motion.p>
+        )}
+      </AnimatePresence>
     </section>
   );
 }
 
-interface FighterProps {
-  fx: Fx;
-  side: "hero" | "enemy";
-  children: ReactNode;
-}
-
-function Fighter({ fx, side, children }: FighterProps) {
-  const float = fx.float?.target === side ? fx.float : undefined;
+function EnergyMeter({ energy }: { energy: number }) {
   return (
-    <div className="relative z-10 aspect-square h-full max-w-[44%] shrink-0">
-      <div
-        aria-hidden
-        className="absolute -inset-x-5 -bottom-[10%] -z-10 h-[34%] rounded-[50%] border-2 border-slate-600/50 bg-slate-700/50"
-      />
-      <motion.div
-        className="h-full w-full"
-        initial={false}
-        animate={poseMotion(fx[side], side === "hero" ? 1 : -1)}
-      >
-        {children}
-      </motion.div>
-      <AnimatePresence>
-        {float && (
-          <motion.p
-            key={fx.key}
-            className={`pointer-events-none absolute left-1/2 top-1/4 z-20 whitespace-nowrap font-pixel text-4xl [text-shadow:2px_2px_0_#020617] ${FLOAT_COLOR[float.tone]}`}
-            initial={{ opacity: 0, y: 16, x: "-50%", scale: 0.7 }}
-            animate={{ opacity: 1, y: -14, x: "-50%", scale: 1 }}
-            exit={{ opacity: 0, y: -34, x: "-50%" }}
-            transition={{ duration: 0.35 }}
-          >
-            {float.text}
-          </motion.p>
-        )}
-      </AnimatePresence>
-    </div>
+    <p
+      role="img"
+      aria-label={`${t.energy}: ${energy}/${MAX_ENERGY}`}
+      className="flex items-center gap-1 text-sm font-bold tabular-nums text-amber-300"
+    >
+      {Array.from({ length: MAX_ENERGY }, (_, i) => (
+        <span
+          key={i}
+          className={`flex size-6 items-center justify-center rounded-full border transition-all ${
+            i < energy
+              ? "border-amber-300 bg-amber-500 text-slate-950 shadow-[0_0_10px_rgb(251_191_36/0.7)]"
+              : "border-slate-700 bg-slate-900 text-slate-700"
+          }`}
+        >
+          <Zap className="size-3.5 fill-current" aria-hidden />
+        </span>
+      ))}
+      <span className="ml-1">
+        {energy}/{MAX_ENERGY}
+      </span>
+    </p>
   );
 }
 

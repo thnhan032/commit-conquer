@@ -45,7 +45,7 @@ export function TopBar({ battle }: { battle: Battle }) {
 function HintPopover({ battle }: { battle: Battle }) {
   const { setHintLevel, prefill, runCommand, controlMode } = useGameStore();
   const typing = controlMode === "terminal";
-  const hint = getHint(battle.git);
+  const hint = getHint(battle.git, battle.combat, { cli: typing });
   const showCommand = battle.hintLevel === 2;
   return (
     <div

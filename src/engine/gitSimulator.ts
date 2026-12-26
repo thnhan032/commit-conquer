@@ -3,7 +3,9 @@
  * Pure functions only: every operation returns a new GitState.
  */
 
-export type FileStatus = "clean" | "weapon" | "trash" | "poisoned";
+/** Files worth committing: attack, block, damage buff, heal. */
+export type UsefulStatus = "weapon" | "shield" | "buff" | "heal";
+export type FileStatus = "clean" | UsefulStatus | "trash" | "poisoned";
 
 export interface GameFile {
   /** Stable identity, used by the UI to animate a card between zones. */
@@ -11,7 +13,7 @@ export interface GameFile {
   name: string;
   status: FileStatus;
   /** What `git restore` turns this file back into. Undefined = the file disappears. */
-  restoresTo?: "clean" | "weapon";
+  restoresTo?: "clean" | UsefulStatus;
 }
 
 /** A file as described by encounter config, before it enters the repo. */
@@ -69,8 +71,16 @@ export function createGitState(files: FileSpec[] = []): GitState {
 }
 
 export const isDirty = (file: GameFile) => file.status !== "clean";
+export const isUseful = (file: GameFile) =>
+  file.status === "weapon" ||
+  file.status === "shield" ||
+  file.status === "buff" ||
+  file.status === "heal";
 export const isRestorable = (file: GameFile) =>
   file.status === "poisoned" || file.status === "trash";
+
+/** Nothing but useful files: no trash, no poison. */
+export const isCleanCommit = (commit: Commit) => commit.files.every(isUseful);
 
 export const dirtyFiles = (git: GitState) => git.workingDir.filter(isDirty);
 export const headCommitId = (git: GitState) => git.branches[git.HEAD];
@@ -171,7 +181,7 @@ export function commitStaged(
   };
 }
 
-/** Cleanse poisoned/trash files in the Working Directory. Weapons are untouched. */
+/** Cleanse poisoned/trash files in the Working Directory. Useful files are untouched. */
 export function restoreFiles(git: GitState, names: string[]): GitState {
   const picked = new Set(names);
   return {
@@ -181,6 +191,27 @@ export function restoreFiles(git: GitState, names: string[]): GitState {
       if (!f.restoresTo) return [];
       return [{ id: f.id, name: f.name, status: f.restoresTo }];
     }),
+  };
+}
+
+/**
+ * Poison one useful file in the Working Directory. It keeps its name, and
+ * `git restore` gives it back. The pick looks random but is deterministic,
+ * so rewinding a stage replays the same fight.
+ */
+export function spreadPoison(git: GitState): { git: GitState; infected?: GameFile } {
+  const targets = git.workingDir.filter(isUseful);
+  if (!targets.length) return { git };
+  const seq = git.seq + 1;
+  const target = targets[parseInt(shortHash(`spread:${seq}`), 16) % targets.length];
+  const infected: GameFile = {
+    ...target,
+    status: "poisoned",
+    restoresTo: target.status as UsefulStatus,
+  };
+  return {
+    infected,
+    git: { ...git, seq, workingDir: git.workingDir.map((f) => (f === target ? infected : f)) },
   };
 }
 

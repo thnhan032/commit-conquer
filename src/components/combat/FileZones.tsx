@@ -1,28 +1,33 @@
 import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
-import { Bug, FolderOpen, Layers, Sword, Trash2 } from "lucide-react";
+import { FileCheck, FolderOpen, HeartPulse, Layers, Shield, Sword, Trash2, TriangleAlert, Zap } from "lucide-react";
 import type { ReactNode } from "react";
+import { FileFlash } from "@/components/combat/Vfx";
+import { fileStat } from "@/data/fileStats";
 import { strings } from "@/data/strings";
+import { POISON_DAMAGE, RESTORE_ALL_COST, WORKING_DIR_CAP } from "@/engine/combatEngine";
 import { isValidTarget, useGameStore } from "@/store/gameStore";
 import { type GameFile, type GitState, dirtyFiles, isRestorable } from "@/engine/gitSimulator";
 
 const t = strings.combat;
 
 const CARD = {
-  weapon: { style: "border-emerald-600 bg-emerald-950 text-emerald-200", Icon: Sword },
+  weapon: { style: "border-orange-600 bg-orange-950 text-orange-200", Icon: Sword },
+  shield: { style: "border-sky-600 bg-sky-950 text-sky-200", Icon: Shield },
+  buff: { style: "border-yellow-500 bg-yellow-950 text-yellow-200", Icon: Zap },
+  heal: { style: "border-emerald-600 bg-emerald-950 text-emerald-200", Icon: HeartPulse },
   trash: { style: "border-zinc-600 bg-zinc-800 text-zinc-300", Icon: Trash2 },
-  poisoned: { style: "border-fuchsia-600 bg-fuchsia-950 text-fuchsia-200", Icon: Bug },
-  clean: { style: "border-slate-700 bg-slate-800 text-slate-300", Icon: Sword },
+  poisoned: { style: "border-fuchsia-600 bg-fuchsia-950 text-fuchsia-200", Icon: TriangleAlert },
+  clean: { style: "border-slate-700 bg-slate-800 text-slate-300", Icon: FileCheck },
 };
 
 export function FileZones({ git, statusTick }: { git: GitState; statusTick: number }) {
-  const tracked = git.workingDir.length - dirtyFiles(git).length;
   return (
     <LayoutGroup>
       <div className="grid min-h-0 grid-cols-2 divide-x divide-slate-800 border-r border-slate-800">
         <Zone
           title={t.workingDir}
           icon={<FolderOpen className="size-4 text-amber-300" aria-hidden />}
-          note={tracked ? t.tracked(tracked) : undefined}
+          capacity={WORKING_DIR_CAP}
           files={dirtyFiles(git)}
           empty={t.workingEmpty}
           targetable
@@ -43,7 +48,8 @@ export function FileZones({ git, statusTick }: { git: GitState; statusTick: numb
 interface ZoneProps {
   title: string;
   icon: ReactNode;
-  note?: string;
+  /** Shows a counter that warns when the zone is full. */
+  capacity?: number;
   files: GameFile[];
   empty: string;
   statusTick: number;
@@ -51,14 +57,28 @@ interface ZoneProps {
   targetable?: boolean;
 }
 
-function Zone({ title, icon, note, files, empty, statusTick, targetable = false }: ZoneProps) {
+function Zone({ title, icon, capacity, files, empty, statusTick, targetable = false }: ZoneProps) {
   return (
     <section aria-label={title} className="flex min-h-0 flex-col">
       <h2 className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap border-b border-slate-800 px-2.5 text-xs font-bold text-slate-200">
         {icon}
         {title}
-        {note && <span className="ml-auto truncate font-normal text-slate-500">{note}</span>}
+        {capacity !== undefined && (
+          <span
+            title={t.capacityTitle}
+            className={`tabular-nums ${
+              files.length > capacity
+                ? "bg-red-600 px-1 text-white"
+                : files.length === capacity
+                  ? "bg-amber-400 px-1 text-slate-950"
+                  : "text-slate-400"
+            }`}
+          >
+            ({files.length}/{capacity})
+          </span>
+        )}
       </h2>
+      {targetable && <RestoreAllButton files={files} />}
       {/* Only clip when scrolling is needed, so cards can fly between the two zones. */}
       <ul className={`min-h-0 flex-1 space-y-1.5 p-2 ${files.length > 4 ? "overflow-y-auto" : ""}`}>
         <AnimatePresence mode="popLayout">
@@ -77,6 +97,35 @@ function Zone({ title, icon, note, files, empty, statusTick, targetable = false 
   );
 }
 
+/** Offered while the `git restore` card is active and there is more than one file to clean. */
+function RestoreAllButton({ files }: { files: GameFile[] }) {
+  const show = useGameStore((s) => s.targeting === "restore");
+  const energy = useGameStore((s) => s.battle?.combat.energy ?? 0);
+  const runCommand = useGameStore((s) => s.runCommand);
+  if (!show || files.filter(isRestorable).length < 2) return null;
+  return (
+    <button
+      type="button"
+      disabled={energy < RESTORE_ALL_COST}
+      title={energy < RESTORE_ALL_COST ? strings.parser.notEnoughEnergy(RESTORE_ALL_COST, energy) : "git restore ."}
+      onClick={() => void runCommand("git restore .")}
+      className="mx-2 mt-2 shrink-0 border border-amber-400 bg-amber-500 px-2 py-1 text-xs font-bold text-slate-950 transition-colors enabled:hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      [{t.restoreAll(RESTORE_ALL_COST)}]
+    </button>
+  );
+}
+
+/** Explains why a bad file should not be left alone. */
+function warningFor(file: GameFile): string | undefined {
+  if (file.status === "trash") return t.trashWarning;
+  if (file.status !== "poisoned") return undefined;
+  const warning = t.poisonWarning(POISON_DAMAGE);
+  return file.restoresTo && file.restoresTo !== "clean"
+    ? `${warning} ${t.restoresTo(strings.fileTag[file.restoresTo])}`
+    : warning;
+}
+
 interface FileCardProps {
   file: GameFile;
   statusTick: number;
@@ -88,47 +137,72 @@ function FileCard({ file, statusTick, targetable }: FileCardProps) {
   const runCommand = useGameStore((s) => s.runCommand);
   const isTarget = targeting !== null && isValidTarget(targeting, file);
   const { style, Icon } = CARD[file.status];
+  // Only Working Directory cards react, so a card does not replay it after moving to Staging.
+  const flash = useGameStore((s) => {
+    const fx = s.battle?.fx;
+    return targetable && fx?.files?.ids.includes(file.id) ? fx.files.kind : undefined;
+  });
+  const flashKey = useGameStore((s) => (flash ? s.battle?.fx.key : undefined));
+  // A cleansed file that leaves the zone stays long enough to show the sweep.
+  const vanishing = flash === "cleansed" && isRestorable(file);
   return (
     <motion.li
+      title={warningFor(file)}
       layout
       layoutId={file.id}
       initial={{ opacity: 0, scale: 0.8 }}
       animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.8, transition: { duration: 0.15 } }}
+      exit={
+        vanishing
+          ? { opacity: [1, 1, 0], scale: [1, 1.04, 0.9], transition: { duration: 0.45 } }
+          : { opacity: 0, scale: 0.8, transition: { duration: 0.15 } }
+      }
       transition={{ type: "spring", stiffness: 380, damping: 32 }}
       className="relative"
     >
-      <button
-        type="button"
-        disabled={!isTarget}
-        onClick={() => void runCommand(`git ${targeting} ${file.name}`)}
-        // Remount on each `git status` so the flash plays again.
-        key={statusTick}
-        className={`flex w-full items-center gap-2 border px-2 py-1.5 text-left text-xs transition-opacity ${style} ${
-          isTarget
-            ? "animate-target hover:brightness-150"
-            : targeting
-              ? "opacity-40"
-              : statusTick && isRestorable(file)
-                ? "animate-flash"
-                : ""
-        }`}
+      <motion.div
+        className="relative"
+        animate={{ x: flash === "infected" ? [-6, 6, -4, 4, 0] : 0 }}
+        transition={{ duration: 0.35 }}
       >
-        <Icon className="size-4 shrink-0" aria-hidden />
-        <span className="truncate" title={file.name}>
-          {file.name}
-        </span>
-        <span className="sr-only">{strings.fileTag[file.status]}</span>
-      </button>
-      {file.status === "poisoned" &&
-        [0, 1, 2].map((i) => (
-          <span
-            key={i}
+        <button
+          type="button"
+          disabled={!isTarget}
+          onClick={() => void runCommand(`git ${targeting} ${file.name}`)}
+          // Remount on each `git status` so the flash plays again.
+          key={statusTick}
+          className={`flex w-full items-center gap-2 border px-2 py-1.5 text-left text-xs transition-opacity ${style} ${
+            isTarget
+              ? "animate-target hover:brightness-150"
+              : targeting
+                ? "opacity-40"
+                : statusTick && isRestorable(file)
+                  ? "animate-flash"
+                  : ""
+          }`}
+        >
+          <Icon
+            className={`size-4 shrink-0 ${file.status === "poisoned" ? "text-amber-300" : ""}`}
             aria-hidden
-            style={{ right: 10 + i * 13, animationDelay: `${i * 0.7}s` }}
-            className="pointer-events-none absolute top-1 size-2.5 animate-smoke rounded-full bg-fuchsia-500 opacity-0 blur-[2px]"
           />
-        ))}
+          <span className="min-w-0 flex-1 truncate" title={`${file.name} (${strings.fileTag[file.status]})`}>
+            {file.name}
+          </span>
+          <span className="shrink-0 bg-slate-950/50 px-1.5 text-[11px] font-bold leading-4">
+            {fileStat(file.status)}
+          </span>
+        </button>
+        {file.status === "poisoned" &&
+          [0, 1, 2].map((i) => (
+            <span
+              key={i}
+              aria-hidden
+              style={{ right: 10 + i * 13, animationDelay: `${i * 0.7}s` }}
+              className="pointer-events-none absolute top-1 size-2.5 animate-smoke rounded-full bg-fuchsia-500 opacity-0 blur-[2px]"
+            />
+          ))}
+          <FileFlash id={flashKey} kind={flash} />
+      </motion.div>
     </motion.li>
   );
 }

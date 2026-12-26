@@ -1,4 +1,6 @@
+import { fileStat } from "@/data/fileStats";
 import { strings } from "@/data/strings";
+import { RESTORE_ALL_COST } from "./combatEngine";
 import {
   type Commit,
   type GameFile,
@@ -6,6 +8,7 @@ import {
   commitStaged,
   dirtyFiles,
   isRestorable,
+  isUseful,
   pushCommits,
   restoreFiles,
   stageFiles,
@@ -19,6 +22,9 @@ export type LineTone =
   | "error"
   | "hint"
   | "weapon"
+  | "shield"
+  | "buff"
+  | "heal"
   | "trash"
   | "poison"
   | "combat";
@@ -29,16 +35,21 @@ export interface OutputLine {
 }
 
 export type GitVerb = "status" | "add" | "commit" | "push" | "restore";
+/** `end` is the only command that is not Git: it ends the player turn. */
+export type Verb = GitVerb | "end";
+const END_WORDS = ["end", "next"];
 export const GIT_VERBS: GitVerb[] = ["status", "add", "commit", "push", "restore"];
 
 export type CommandResult =
   | { ok: false; lines: OutputLine[] }
   | {
       ok: true;
-      verb: GitVerb;
+      verb: Verb;
       git: GitState;
       lines: OutputLine[];
-      /** Commits sent to origin/main. Only for `git push`; it ends the player turn. */
+      /** Energy spent. `add` and `restore` pay per file; `restore .` has a flat price. */
+      cost: number;
+      /** Commits sent to origin/main. Only for `git push`. */
       pushed?: Commit[];
       /** Number of files cleansed. Only for `git restore`. */
       restored?: number;
@@ -55,11 +66,14 @@ const fail = (text: string, hint?: string): CommandResult => ({
 const FILE_TONE: Record<GameFile["status"], LineTone> = {
   clean: "info",
   weapon: "weapon",
+  shield: "shield",
+  buff: "buff",
+  heal: "heal",
   trash: "trash",
   poisoned: "poison",
 };
 const fileLine = (f: GameFile) =>
-  line(`  ${f.name.padEnd(16)} ${strings.fileTag[f.status]}`, FILE_TONE[f.status]);
+  line(`  ${f.name.padEnd(16)} [${fileStat(f.status)}]`, FILE_TONE[f.status]);
 
 /** Shell-like split that keeps quoted text together. Null = unclosed quote. */
 export function tokenize(input: string): string[] | null {
@@ -89,10 +103,26 @@ export function tokenize(input: string): string[] | null {
   return tokens;
 }
 
-export function executeCommand(git: GitState, input: string): CommandResult {
+/** Run one command. Fails, changing nothing, when it costs more than `energy`. */
+export function executeCommand(
+  git: GitState,
+  input: string,
+  energy = Number.POSITIVE_INFINITY,
+): CommandResult {
+  const result = parseCommand(git, input);
+  if (!result.ok || result.cost <= energy) return result;
+  return energy < 1 ? fail(t.noEnergy) : fail(t.notEnoughEnergy(result.cost, energy), t.energyHint);
+}
+
+function parseCommand(git: GitState, input: string): CommandResult {
   const tokens = tokenize(input);
   if (!tokens) return fail(t.unclosedQuote, t.unclosedQuoteHint);
   const [program, verb, ...args] = tokens;
+  if (END_WORDS.includes(program)) {
+    return verb
+      ? fail(t.endArgs)
+      : { ok: true, verb: "end", git, cost: 0, lines: [line(t.ended)] };
+  }
   if (program !== "git") return fail(t.notGit(program ?? ""), t.notGitHint);
   if (!verb) return fail(t.missingVerb, t.missingVerbHint);
   switch (verb) {
@@ -125,7 +155,7 @@ function runStatus(git: GitState): CommandResult {
   else if (dirty.length || git.stagingArea.length) {
     lines.push(line(t.statusSummary(dirty.length, git.stagingArea.length), "success"));
   }
-  return { ok: true, verb: "status", git, lines };
+  return { ok: true, verb: "status", git, lines, cost: 0 };
 }
 
 /** First problem with a list of file arguments shared by `add` and `restore`. */
@@ -163,7 +193,7 @@ function runAdd(git: GitState, args: string[]): CommandResult {
   const lines = [line(t.staged(names.join(", ")), "success")];
   if (staged.some((f) => f.status === "poisoned")) lines.push(line(t.stagedPoison, "poison"));
   if (staged.some((f) => f.status === "trash")) lines.push(line(t.stagedTrash, "trash"));
-  return { ok: true, verb: "add", git: stageFiles(git, names), lines };
+  return { ok: true, verb: "add", git: stageFiles(git, names), lines, cost: names.length };
 }
 
 function runCommit(git: GitState, args: string[]): CommandResult {
@@ -190,7 +220,7 @@ function runCommit(git: GitState, args: string[]): CommandResult {
   else if (commit.files.some((f) => f.status === "trash")) {
     lines.push(line(t.committedTrash, "trash"));
   }
-  return { ok: true, verb: "commit", git: next, lines };
+  return { ok: true, verb: "commit", git: next, lines, cost: 1 };
 }
 
 function runPush(git: GitState, args: string[]): CommandResult {
@@ -211,6 +241,7 @@ function runPush(git: GitState, args: string[]): CommandResult {
     verb: "push",
     git: next,
     pushed,
+    cost: 1,
     lines: [line(t.pushed(pushed.length), "success")],
   };
 }
@@ -227,17 +258,17 @@ function runRestore(git: GitState, args: string[]): CommandResult {
   if (!names.length) return fail(t.restoreDotEmpty);
   const bad = findBadPath(git, names, "restore");
   if (bad) return bad;
-  const weapon = git.workingDir.find((f) => f.status === "weapon" && names.includes(f.name));
-  if (weapon) return fail(t.restoreWeapon(weapon.name), t.restoreWeaponHint);
+  const good = git.workingDir.find((f) => isUseful(f) && names.includes(f.name));
+  if (good) return fail(t.restoreGood(good.name), t.restoreGoodHint);
 
   const recovered = git.workingDir.filter(
-    (f) => names.includes(f.name) && f.restoresTo === "weapon",
+    (f) => names.includes(f.name) && f.restoresTo && f.restoresTo !== "clean",
   );
   const lines = [line(t.restored(names.join(", ")), "success")];
   if (recovered.length) {
-    lines.push(line(t.recovered(recovered.map((f) => f.name).join(", ")), "weapon"));
+    lines.push(line(t.recovered(recovered.map((f) => f.name).join(", ")), "success"));
   }
-  if (all && git.workingDir.some((f) => f.status === "weapon")) {
+  if (all && git.workingDir.some(isUseful)) {
     lines.push(line(t.restoreDotNote, "hint"));
   }
   return {
@@ -246,6 +277,7 @@ function runRestore(git: GitState, args: string[]): CommandResult {
     git: restoreFiles(git, names),
     lines,
     restored: names.length,
+    cost: all ? RESTORE_ALL_COST : names.length,
   };
 }
 
@@ -261,7 +293,7 @@ export function completeInput(
   const last = parts[parts.length - 1];
   let pool: string[] = [];
   let suffix = " ";
-  if (parts.length === 1) pool = ["git"];
+  if (parts.length === 1) pool = ["git", "end"];
   else if (parts[0] !== "git") return { input, candidates: [] };
   else if (parts.length === 2) pool = GIT_VERBS;
   else if (parts[1] === "add" || parts[1] === "restore") {

@@ -5,14 +5,21 @@ import {
   type EncounterConfig,
   type PlayerState,
   applyReward,
-  commitDamage,
+  commitEffect,
   createCombat,
   createPlayer,
-  resolveEnemyTurn,
+  resolveEndTurn,
   resolvePush,
 } from "./combatEngine";
 import { completeInput, executeCommand, tokenize } from "./commandParser";
-import { type GitState, createGitState, dirtyFiles, unpushedCommits } from "./gitSimulator";
+import {
+  type FileSpec,
+  type GitState,
+  createGitState,
+  dirtyFiles,
+  isUseful,
+  unpushedCommits,
+} from "./gitSimulator";
 import { getHint } from "./hints";
 
 const [stage1, stage2, stage3] = CHAPTER_1;
@@ -38,7 +45,7 @@ describe("git commands", () => {
   it("moves one file through add, commit and push", () => {
     let { git } = run(createGitState(stage1.setup), "git add sword.ts");
     expect(names(git.stagingArea)).toEqual(["sword.ts"]);
-    expect(names(dirtyFiles(git))).toEqual(["slash.ts"]);
+    expect(names(dirtyFiles(git))).toEqual(["slash.ts", "shield.ts"]);
     ({ git } = run(git, 'git commit -m "thêm kiếm"'));
     expect(git.stagingArea).toEqual([]);
     expect(unpushedCommits(git)).toMatchObject([
@@ -59,6 +66,7 @@ describe("git commands", () => {
     expect(dirtyFiles(git)).toMatchObject([
       { name: "excalibur.ts", status: "weapon" },
       { name: "fireball.ts", status: "weapon" },
+      { name: "shield.ts", status: "shield" },
     ]);
   });
 
@@ -77,7 +85,7 @@ describe("git commands", () => {
     expect(error(git, 'git commit -m "x"')).toContain("Staging Area đang trống");
     expect(error(git, "git push")).toContain("Không có commit mới");
     expect(error(git, "git push --force")).toContain("--force");
-    expect(error(git, "git restore sword.ts")).toContain("vũ khí tốt");
+    expect(error(git, "git restore sword.ts")).toContain("file tốt");
     expect(error(git, "git restore .")).toContain("Không có file rác");
     const { git: staged } = run(git, "git add sword.ts");
     expect(error(staged, "git add sword.ts")).toContain("đã nằm trong");
@@ -95,101 +103,182 @@ describe("git commands", () => {
   });
 });
 
-describe("combat rules", () => {
-  const commitOf = (setup: EncounterConfig["setup"]) =>
-    run(createGitState(setup), "git add .", 'git commit -m "x"').git.commits.at(-1)!;
-  const w = { name: "a.ts", status: "weapon" } as const;
-  const tr = (name: string) => ({ name, status: "trash" }) as const;
-  const armed = applyReward(createPlayer(), stage2.reward);
+describe("energy", () => {
+  const cost = (git: GitState, command: string) => {
+    const r = executeCommand(git, command);
+    return r.ok ? r.cost : null;
+  };
 
-  it("computes damage per commit", () => {
-    const player = createPlayer();
-    expect(commitDamage(commitOf([w]), player)).toBe(25);
-    expect(commitDamage(commitOf([w]), armed)).toBe(35);
-    expect(commitDamage(commitOf([w, tr("a.log")]), armed)).toBe(12);
-    expect(commitDamage(commitOf([w, tr("a.log"), tr("b.log")]), player)).toBe(6);
-    expect(commitDamage(commitOf([tr("a.log")]), player)).toBe(0);
+  it("charges per file for add and restore, 1 for commit and push, 0 for status and end", () => {
+    const git = createGitState(stage3.setup);
+    expect(cost(git, "git status")).toBe(0);
+    expect(cost(git, "git add excalibur.ts")).toBe(1);
+    expect(cost(git, "git add .")).toBe(4);
+    expect(cost(git, "git restore .")).toBe(2);
+    // Flat price, however many files it cleans.
+    const logs = ["a", "b", "c", "d"].map((n): FileSpec => ({ name: `${n}.log`, status: "trash" }));
+    expect(cost(createGitState(logs), "git restore .")).toBe(2);
+    expect(cost(createGitState(logs), "git restore a.log")).toBe(1);
+    expect(cost(git, "end")).toBe(0);
+    expect(cost(git, "next")).toBe(0);
+    const { git: staged } = run(git, "git add excalibur.ts");
+    expect(cost(staged, 'git commit -m "x"')).toBe(1);
+    expect(cost(run(staged, 'git commit -m "x"').git, "git push")).toBe(1);
   });
 
-  it("adds 20% to clean commits typed in the terminal, and only to those", () => {
-    const cli = { cli: true };
-    const poisoned = commitOf([w, { name: "bug.ts", status: "poisoned" }]);
-    expect(commitDamage(commitOf([w]), createPlayer(), cli)).toBe(30);
-    expect(commitDamage(commitOf([w]), armed, cli)).toBe(42);
-    expect(commitDamage(commitOf([w, tr("a.log")]), armed, cli)).toBe(12);
-    expect(commitDamage(poisoned, armed, cli)).toBe(0);
-    const start = createCombat(stage1, createPlayer());
-    expect(resolvePush(start, [commitOf([w])], cli).combat.enemy.hp).toBe(20);
-  });
-
-  it("recoils 15 HP on a poisoned commit", () => {
-    const commit = commitOf([w, { name: "bug.ts", status: "poisoned" }]);
-    const { combat } = resolvePush(createCombat(stage2, createPlayer()), [commit]);
-    expect(combat.player.hp).toBe(85);
-    expect(combat.enemy.hp).toBe(75);
-  });
-
-  it("wins stage 1 on turn 1 with two atomic commits, but not with one", () => {
-    const start = createCombat(stage1, createPlayer());
-    const two = run(
-      createGitState(stage1.setup),
-      "git add sword.ts", 'git commit -m "a"', "git add slash.ts", 'git commit -m "b"', "git push",
-    );
-    expect(resolvePush(start, two.pushed).combat.status).toBe("won");
-    const one = run(createGitState(stage1.setup), "git add .", 'git commit -m "a"', "git push");
-    const after = resolvePush(start, one.pushed).combat;
-    expect(after).toMatchObject({ status: "ongoing", enemy: { hp: 25 } });
-    const next = resolveEnemyTurn(after, one.git, stage1);
-    expect(next.combat).toMatchObject({ turn: 2, player: { hp: 92 } });
-    expect(next.combat.enemy.intent.label).toBe("Tấn công 12");
-    expect(names(dirtyFiles(next.git))).toEqual(["dagger.ts"]);
+  it("refuses what the player cannot afford", () => {
+    const git = createGitState(stage1.setup);
+    const broke = executeCommand(git, "git add sword.ts", 0);
+    expect(broke).toMatchObject({ ok: false });
+    expect(broke.lines[0].text).toContain("Hết Energy! Hãy bấm [Qua lượt]");
+    expect(executeCommand(git, "git add .", 2).lines[0].text).toContain("cần 3 Energy");
+    expect(executeCommand(git, "git status", 0).ok).toBe(true);
+    expect(executeCommand(git, "end", 0).ok).toBe(true);
   });
 });
 
-/** Play a stage to the end with a strategy that returns this turn's commands. */
-function play(
-  encounter: EncounterConfig,
-  player: PlayerState,
-  strategy: (git: GitState) => string[],
-): CombatState {
+describe("combat rules", () => {
+  const file = (name: string, status: FileSpec["status"]): FileSpec => ({ name, status });
+  const [atk, atk2] = [file("a.ts", "weapon"), file("b.ts", "weapon")];
+  const [def, buff, heal] = [file("s.ts", "shield"), file("x.ts", "buff"), file("h.ts", "heal")];
+  const [junk, junk2, bug] = [file("a.log", "trash"), file("b.log", "trash"), file("bug.ts", "poisoned")];
+  const commitOf = (...setup: FileSpec[]) =>
+    run(createGitState(setup), "git add .", 'git commit -m "x"').git.commits.at(-1)!;
+  const player = createPlayer();
+  const armed = applyReward(player, stage2.reward);
+  const effect = (files: FileSpec[], who = player, options = {}) =>
+    commitEffect(commitOf(...files), who, options);
+
+  it("gives every file type its effect", () => {
+    expect(effect([atk, atk2])).toEqual({ damage: 30, block: 0, heal: 0 });
+    expect(effect([atk, def, heal])).toEqual({ damage: 15, block: 12, heal: 10 });
+    expect(effect([atk, atk2, buff]).damage).toBe(60);
+    expect(effect([atk, buff, file("y.ts", "buff")]).damage).toBe(30);
+    expect(effect([buff])).toEqual({ damage: 0, block: 0, heal: 0 });
+  });
+
+  it("halves everything per trash file and voids poisoned commits", () => {
+    expect(effect([atk, atk2, def, heal, junk])).toEqual({ damage: 15, block: 6, heal: 5 });
+    expect(effect([atk, atk2, junk, junk2]).damage).toBe(8);
+    expect(effect([atk, def, heal, bug])).toEqual({ damage: 0, block: 0, heal: 0 });
+  });
+
+  it("adds the relic and the CLI bonus to clean attacks only", () => {
+    expect(effect([atk], armed).damage).toBe(25);
+    expect(effect([def], armed).damage).toBe(0);
+    expect(effect([atk], armed, { cli: true }).damage).toBe(30);
+    expect(effect([atk, junk], armed, { cli: true }).damage).toBe(8);
+  });
+
+  it("turns 2+ clean commits into a combo", () => {
+    const start = createCombat(stage3, player);
+    const combo = resolvePush(start, [commitOf(atk, atk2), commitOf(def)]);
+    expect(combo.events[0].type).toBe("combo");
+    expect(combo.combat).toMatchObject({ block: 18, enemy: { hp: 160 - 45 } });
+    const dirty = resolvePush(start, [commitOf(atk), commitOf(atk2, junk)]);
+    expect(dirty.events.some((e) => e.type === "combo")).toBe(false);
+  });
+
+  it("recoils on poisoned commits and never heals above max HP", () => {
+    const start = createCombat(stage2, player);
+    const { combat } = resolvePush(start, [commitOf(atk, bug)]);
+    expect(combat).toMatchObject({ player: { hp: 85 }, enemy: { hp: 95 } });
+    expect(resolvePush(combat, [commitOf(heal)]).combat.player.hp).toBe(95);
+    expect(resolvePush(start, [commitOf(heal)]).combat.player.hp).toBe(100);
+  });
+
+  it("absorbs enemy damage with block, then clears it for the new turn", () => {
+    const git = createGitState(stage1.setup);
+    const guarded = { ...createCombat(stage1, player), block: 5, energy: 0 };
+    const { combat, events } = resolveEndTurn(guarded, git, stage1);
+    expect(events[0]).toMatchObject({ type: "enemyAttack", amount: 3, blocked: 5 });
+    expect(combat).toMatchObject({ player: { hp: 97 }, block: 0, energy: 3, turn: 2 });
+    expect(combat.enemy.intent.label).toContain("18");
+  });
+
+  it("lets poison pierce block and infect one useful file", () => {
+    const git = createGitState([atk, def, bug, file("bug2.ts", "poisoned")]);
+    const guarded = { ...createCombat(stage2, player), block: 50 };
+    const { combat, events, git: after } = resolveEndTurn(guarded, git, stage2);
+    expect(combat.player.hp).toBe(80);
+    const bite = events[0];
+    if (bite.type !== "poison" || !bite.infected) throw new Error("expected an infection");
+    const { name, restoresTo } = bite.infected;
+    expect(["a.ts", "s.ts"]).toContain(name);
+    expect(after.workingDir.find((f) => f.name === name)?.status).toBe("poisoned");
+    // Restoring gives the original file back.
+    const { git: healed } = run(after, `git restore ${name}`);
+    expect(healed.workingDir.find((f) => f.name === name)?.status).toBe(restoresTo);
+    // Same state, same infection: a rewound fight plays out identically.
+    expect(resolveEndTurn(guarded, git, stage2).git).toEqual(after);
+  });
+
+  it("still bites when there is nothing left to infect", () => {
+    const { events } = resolveEndTurn(createCombat(stage1, player), createGitState([bug]), stage1);
+    expect(events[0]).toMatchObject({ type: "poison", amount: 10, infected: undefined });
+  });
+
+  it("counts trash and poison toward the cap of 6 when drawing", () => {
+    const logs = (n: number) => Array.from({ length: n }, (_, i) => file(`${i}.log`, "trash"));
+    const draw = (n: number) => {
+      const r = resolveEndTurn(createCombat(stage1, player), createGitState(logs(n)), stage1);
+      return { total: dirtyFiles(r.git).length, missed: r.missed };
+    };
+    expect(draw(3)).toEqual({ total: 5, missed: 0 });
+    expect(draw(5)).toEqual({ total: 6, missed: 1 });
+    expect(draw(6)).toEqual({ total: 6, missed: 2 });
+    expect(draw(7)).toEqual({ total: 7, missed: 2 });
+  });
+
+  it("keeps unpushed commits across turns", () => {
+    const { git } = run(createGitState(stage1.setup), "git add sword.ts", 'git commit -m "a"');
+    expect(unpushedCommits(resolveEndTurn(createCombat(stage1, player), git, stage1).git)).toHaveLength(1);
+  });
+});
+
+type Bot = (git: GitState, combat: CombatState) => string;
+
+function play(encounter: EncounterConfig, player: PlayerState, bot: Bot, cli: boolean) {
   let combat = createCombat(encounter, player);
   let git = createGitState(encounter.setup);
-  while (combat.status === "ongoing" && combat.turn < 50) {
-    const r = run(git, ...strategy(git));
+  for (let step = 0; step < 300 && combat.status === "ongoing"; step++) {
+    const command = combat.energy ? bot(git, combat) : "end";
+    const r = executeCommand(git, command, combat.energy);
+    if (!r.ok) throw new Error(`${command}: ${r.lines[0].text}`);
     git = r.git;
-    combat = resolvePush(combat, r.pushed).combat;
-    if (combat.status !== "ongoing") break;
-    ({ combat, git } = resolveEnemyTurn(combat, git, encounter));
+    combat = { ...combat, energy: combat.energy - r.cost };
+    if (r.pushed) ({ combat } = resolvePush(combat, r.pushed, { cli }));
+    if (r.verb === "end") ({ combat, git } = resolveEndTurn(combat, git, encounter));
   }
   return combat;
 }
 
 describe("chapter balance", () => {
-  const sloppy = () => ["git add .", 'git commit -m "yolo"', "git push"];
-  const hinted = (git: GitState) => {
-    const commands: string[] = [];
-    while (commands.at(-1) !== "git push") {
-      const { command } = getHint(git);
-      commands.push(command);
-      ({ git } = run(git, command));
-    }
-    return commands;
-  };
-
-  it("following the hints clears every stage", () => {
+  it.each([false, true])("following the hints clears every stage (cli: %s)", (cli) => {
     let player = createPlayer();
-    const turns = CHAPTER_1.map((stage) => {
-      const end = play(stage, player, hinted);
+    for (const stage of CHAPTER_1) {
+      const end = play(stage, player, (g, c) => getHint(g, c, { cli }).command, cli);
       expect(end.status, stage.id).toBe("won");
+      expect(end.turn).toBeLessThanOrEqual(6);
       player = applyReward(player, stage.reward);
-      return end.turn;
-    });
+    }
     expect(player.maxHp).toBe(110);
-    expect(turns).toEqual([1, 3, 3]);
   });
 
-  it("blind `git add .` loses to the boss", () => {
+  it.each([false, true])("playing well but never cleaning loses to the boss (cli: %s)", (cli) => {
     const player = applyReward(applyReward(createPlayer(), stage1.reward), stage2.reward);
-    expect(play(stage3, player, sloppy).status).toBe("lost");
+    const blind: Bot = (git, combat) =>
+      getHint({ ...git, workingDir: git.workingDir.filter(isUseful) }, combat, { cli }).command;
+    expect(play(stage3, player, blind, cli).status).toBe("lost");
+  });
+
+  it.each([false, true])("committing whatever comes first loses to the boss (cli: %s)", (cli) => {
+    const player = applyReward(applyReward(createPlayer(), stage1.reward), stage2.reward);
+    const careless: Bot = (git, { energy }) => {
+      const first = dirtyFiles(git)[0];
+      if (energy === 3) return first ? `git add ${first.name}` : "end";
+      return energy === 2 ? 'git commit -m "yolo"' : "git push";
+    };
+    expect(play(stage3, player, careless, cli).status).toBe("lost");
   });
 });
