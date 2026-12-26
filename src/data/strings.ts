@@ -35,10 +35,12 @@ export const strings = {
     notGit: (cmd: string) => `"${cmd}" không phải lệnh Git.`,
     notGitHint: "Lệnh bắt đầu bằng git, hoặc gõ end để qua lượt.",
     missingVerb: "Bạn muốn git làm gì? Lệnh còn thiếu hành động.",
-    missingVerbHint: (chapter: number, branching: boolean, timeTravel: boolean) =>
+    missingVerbHint: (chapter: number, branching: boolean, timeTravel: boolean, extra: string[] = []) =>
       `Chương ${chapter} có: status, add, commit, push, restore, restore --staged${
         branching ? ", switch, merge" : ""
-      }${timeTravel ? ", stash, stash pop, reset --soft, revert" : ""}`,
+      }${timeTravel ? ", stash, stash pop, reset --soft, revert" : ""}${
+        extra.length ? `, ${extra.join(", ")}` : ""
+      }`,
     unknownVerb: (verb: string, chapter: number) =>
       `"git ${verb}" chưa mở khóa ở Chương ${chapter} (hoặc bị gõ sai).`,
     unsupportedFlag: (cmd: string, flag: string) => `"${cmd}" chưa hỗ trợ tùy chọn "${flag}".`,
@@ -77,6 +79,34 @@ export const strings = {
     pushOffMain: (b: string) => `Bạn đang ở "${b}". Game chỉ push main.`,
     pushOffMainHint: "git switch main, git merge nhánh đó, rồi git push.",
     pushNothingMergeHint: (b: string) => `Commit đang nằm trên nhánh ${b}: git switch main, rồi git merge ${b}`,
+    behind: (n: number) => `REMOTE DIVERGED: origin/main đi trước ${n} commit. Chạy git pull trước khi push.`,
+    pushLockedNote: "Push đang bị khóa: lượt này không push được.",
+    teammateNote: (id: string, m: string) => `teammate/fix có commit ${id} "${m}": git cherry-pick ${id}`,
+    pushRejected: "! [rejected] main -> main (non-fast-forward)",
+    pushRejectedHint: "origin/main đi trước bạn. Chạy git pull (hoặc git rebase main) rồi push lại.",
+    pushLocked: "remote: error: GH006: Protected branch. Push vào main đang bị khóa.",
+    pushLockedHint: "Khóa tự mở sau lượt này. Hãy commit để dành, rồi push gộp lấy Combo.",
+    pullArgs: "Repo này chỉ có origin main để kéo.",
+    pullHint: "Chỉ cần gõ: git pull",
+    pullUpToDate: "Already up to date.",
+    pullUpToDateHint: "origin/main chưa đi trước nên không có gì để kéo (không tốn Energy).",
+    pulled: (n: number) => `Đã kéo ${n} commit từ origin/main. Commit chưa push của bạn được xếp lại lên trên.`,
+    rebaseArgs: "Trong game chỉ có một nhánh đích để rebase.",
+    rebaseHint: "Gõ: git rebase main",
+    rebaseUpToDate: "Current branch is up to date.",
+    rebaseUpToDateHint: "main chưa đi trước, nên không có gì để rebase.",
+    rebaseNothing: "Bạn không có commit nào chưa push để xếp lại.",
+    rebaseNothingHint: "Commit trước rồi rebase, hoặc dùng git pull để lấy giáp.",
+    rebased: (n: number) => `Đã rebase ${n} commit lên main mới nhất. Lần push kế tiếp được x2.0 nếu gộp từ 2 commit sạch.`,
+    pickArgs: "git cherry-pick cần đúng một commit.",
+    pickHint: "Thử: git cherry-pick <id> (xem id trên Commit Graph hoặc git status)",
+    pickNoBranch: "Chưa có nhánh teammate/fix để hái commit.",
+    pickNoBranchHint: "Đồng đội sẽ đẩy bản vá lên trong trận.",
+    pickDone: "Commit này đã được cherry-pick rồi.",
+    pickDoneHint: "Chờ đồng đội đẩy bản vá mới.",
+    pickUnknown: (x: string) => `Không tìm thấy commit "${x}" để cherry-pick.`,
+    pickFound: (id: string) => `Trên teammate/fix đang có ${id}.`,
+    picked: (from: string, id: string, m: string) => `[main ${id}] ${m} (cherry-pick từ ${from})`,
 
     stashed: (f: string) => `Đã cất vào Stash Vault: ${f}`,
     stashLeftovers: "git stash chỉ cất file tốt. File rác và file độc ở lại.",
@@ -210,6 +240,13 @@ export const strings = {
     backToMerge: "Nhánh phụ có commit chờ sẵn. Quay về main để merge (0 Energy).",
     merge: "Gộp nhánh vào main. Commit được merge sẽ có Merge Burst khi push.",
     pushBurst: "Merge Burst đã sẵn sàng. Push để gây thêm 40% sát thương.",
+    fillCommit: "Còn đủ Energy: stage thêm một vũ khí vào cùng commit này.",
+    cherryPick: "teammate/fix có commit vàng. cherry-pick nó để gây sát thương ngay, không cần add hay commit.",
+    pull: "origin/main đi trước nên push sẽ bị từ chối. git pull để đồng bộ và nhận +8 Giáp.",
+    rebase:
+      "origin/main đi trước và bạn có commit đang chờ. rebase thay vì pull để Push Combo kế tiếp thành x2.0.",
+    beatWipe: "Lượt tới địch xóa file chưa stage. Stage và commit file tốt ngay bây giờ.",
+    pushLocked: "Push đang bị khóa. Commit để dành rồi qua lượt, lượt sau push gộp lấy Combo.",
     revert: "origin/main đang bị nguyền và cắn máu bạn mỗi lượt. Commit đã push thì đảo ngược bằng revert.",
     reset: "Commit chưa push mới nhất bị nguyền. Gỡ nó ra, file vẫn còn nguyên trong Staging Area.",
     resetBranch: "Commit bị nguyền nằm trên nhánh khác. Chuyển sang đó trước (0 Energy).",
@@ -343,6 +380,16 @@ export const strings = {
     keepTheirsNote: (block: number) => `Không có Burst, nhận +${block} giáp`,
     conflictRealGit: "Lưu ý: ngoài đời, đang ở main thì --ours là main, ngược với tên nút trong game.",
     conflictTyped: "Hoặc gõ: resolve ours · resolve theirs",
+    cicd: "CI/CD",
+    diverged: "REMOTE +1",
+    pushLockFloat: "KHÓA PUSH",
+    wiped: (n: number) => (n ? `XÓA ${n} FILE` : "HỤT!"),
+    teammate: "teammate/fix",
+    rebaseBanner: (n: number) => `REBASED! COMBO x${n.toFixed(1)}`,
+    divergedBadge: "REMOTE DIVERGED — Cần git pull",
+    pushLockedBadge: "push bị khóa",
+    rebasedBadge: "Combo x2.0 sẵn sàng",
+    rebasedWaiting: "Combo x2.0: cần 2 commit sạch",
     nextIntent: "Lượt tới",
     recoil: "POISON RECOIL!",
     miss: "VÔ HIỆU",
@@ -399,7 +446,7 @@ export const strings = {
     placeholder: "gõ lệnh git, hoặc end để qua lượt. Tab tự điền, ↑↓ lịch sử",
     waiting: "đang xử lý lượt đấu...",
     welcome: (enemy: string) => `${enemy} xuất hiện! Dùng git status để xem tình hình.`,
-    combo: "PUSH COMBO! Sát thương và giáp x1.5.",
+    combo: (n: number) => `PUSH COMBO! Sát thương và giáp x${n.toFixed(1)}.`,
     strike: (id: string, damage: number, block: number, heal: number) =>
       `Commit ${id}: ${
         [damage && `${damage} sát thương`, block && `+${block} giáp`, heal && `+${heal} HP`]
@@ -436,7 +483,17 @@ export const strings = {
     enemyConflict: (enemy: string, file: string) =>
       `${enemy} sửa ${file} trên main. Lần merge tới sẽ conflict.`,
     enemyPierce: (enemy: string, n: number) => `${enemy} phun độc xuyên giáp, bạn mất ${n} HP.`,
-    enrage: (enemy: string) => `${enemy} nổi điên và sang giai đoạn hai!`,
+    enrage: (enemy: string, label?: string) =>
+      label ? `${enemy} nổi điên: ${label}` : `${enemy} nổi điên và sang giai đoạn hai!`,
+    sync: (block: number, damage: number) =>
+      `Đã đồng bộ với origin/main: +${block} giáp${damage ? `, CI/CD gây ${damage} sát thương` : ""}.`,
+    lgtm: (n: number) => `Review 2 LGTM: +${n} HP.`,
+    remote: (enemy: string, message: string) =>
+      `${enemy} đẩy "${message}" lên origin/main. Remote Diverged!`,
+    lockPush: (enemy: string) => `${enemy} khóa push: lượt tới bạn không push được.`,
+    wipe: (enemy: string, files: string) =>
+      files ? `${enemy} xóa sạch file chưa stage: ${files}` : `${enemy} quét Working Directory nhưng bạn đã add hết.`,
+    teammate: (id: string, message: string) => `Đồng đội đẩy ${id} "${message}" lên teammate/fix.`,
     newTurn: (n: number, missed: number, block: number) =>
       missed
         ? `Lượt ${n}: Working Directory đầy, lỡ mất ${missed} file mới! Hãy dọn rác hoặc dùng bớt file.`
@@ -460,6 +517,9 @@ export const strings = {
     lockedMain: "main khóa: -15 HP",
     switch: (b: string) => `Tạo nhánh ${b}`,
     merge: (b: string) => `Gộp ${b} vào main`,
+    pull: "Đồng bộ, +8 Giáp",
+    "cherry-pick": "Hái commit vàng",
+    rebase: "Combo kế x2.0",
     pickTarget: "Chọn file · Esc",
     cost: (n: number) => `Tốn ${n} Energy`,
     /** Message the `git commit` card uses. */
@@ -483,10 +543,36 @@ export const strings = {
       poisonedCommits: "Commit nhiễm độc",
       restored: "File đã thanh tẩy",
       damage: "Sát thương gây ra",
+      commitsPushed: "Commit đã push",
     },
   },
 
+  certificate: {
+    title: "PHÁ ĐẢO!",
+    intro: "Friday Deploy Dragon đã gục. Production an toàn đến thứ Hai.",
+    heading: "Git Master Certificate",
+    awarded: "Chứng nhận cấp cho",
+    name: "Vibe Coder",
+    body: "đã bảo vệ Production bằng add, commit, push, restore, merge, stash, reset, revert, pull, cherry-pick và rebase.",
+    commits: "Commit đã push",
+    bugs: "Bug đã thanh tẩy",
+    mode: "Chế độ yêu thích",
+    date: (d: string) => `Cấp ngày ${d}`,
+  },
+
   cheatsheet: {
+    /** Extra rows and rules once the remote commands are unlocked. */
+    remoteRows: [
+      ["git pull", "Kéo commit mới trên origin/main về. Trong game: +8 Giáp, và chạy như git pull --rebase."],
+      ["git cherry-pick <id>", "Chép một commit từ nhánh khác lên main. Trong game: có hiệu lực ngay."],
+      ["git rebase main", "Xếp commit chưa push của bạn lên đầu main mới nhất. Trong game: Combo kế tiếp x2.0."],
+    ],
+    remoteRules: [
+      "Remote Diverged (origin/main đi trước): git push bị từ chối cho đến khi bạn pull hoặc rebase.",
+      "pull và rebase đều gỡ Remote Diverged: pull cho 8 Giáp, rebase tăng Combo của lần push kế tiếp từ x1.5 lên x2.0 (push lẻ 1 commit là mất).",
+      "Commit đã cherry-pick đã có hiệu lực, push nó không gây thêm gì.",
+      "Khóa push: một lượt không push được, vẫn commit bình thường.",
+    ],
     title: "Git Cheatsheet",
     flow: "Working Directory → git add → Staging Area → git commit → main → git push → origin/main",
     rows: [

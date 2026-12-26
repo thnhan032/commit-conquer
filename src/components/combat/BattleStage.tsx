@@ -1,10 +1,23 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { Bug, GitMerge, Lock, Shield, Swords, Trash2, Zap, FileWarning, Skull } from "lucide-react";
+import {
+  Bug,
+  CloudUpload,
+  Eraser,
+  FileWarning,
+  GitBranch,
+  GitMerge,
+  Lock,
+  Shield,
+  Skull,
+  Swords,
+  Trash2,
+  Zap,
+} from "lucide-react";
 import { Fighter, useTimedPose } from "@/components/combat/Fighter";
 import { HpBar } from "@/components/ui/HpBar";
 import { Sprite } from "@/components/ui/Sprite";
 import { strings } from "@/data/strings";
-import { CLI_BONUS, type EnemyIntent, MAX_ENERGY, cleanCommitBonus } from "@/engine/combatEngine";
+import { CLI_BONUS, type EnemyIntent, cleanCommitBonus, maxEnergy } from "@/engine/combatEngine";
 import { type Battle, useGameStore } from "@/store/gameStore";
 
 const t = strings.combat;
@@ -57,7 +70,7 @@ export function BattleStage({ battle }: { battle: Battle }) {
               <BlockBadge block={combat.block} title={t.block} />
             </div>
             <div className="mt-1.5">
-              <EnergyMeter energy={combat.energy} />
+              <EnergyMeter energy={combat.energy} max={maxEnergy(player)} />
             </div>
           </div>
         </div>
@@ -121,15 +134,15 @@ function BlockBadge({ block, title }: { block: number; title: string }) {
   );
 }
 
-function EnergyMeter({ energy }: { energy: number }) {
+function EnergyMeter({ energy, max }: { energy: number; max: number }) {
   return (
     <p
       role="img"
-      aria-label={`${t.energy}: ${energy}/${MAX_ENERGY}`}
+      aria-label={`${t.energy}: ${energy}/${max}`}
       className="flex items-center gap-1 text-sm font-bold tabular-nums text-amber-300"
     >
       {/* A relic can push Energy past the usual maximum. */}
-      {Array.from({ length: Math.max(MAX_ENERGY, energy) }, (_, i) => (
+      {Array.from({ length: Math.max(max, energy) }, (_, i) => (
         <span
           key={i}
           className={`flex size-6 items-center justify-center rounded-full border transition-all ${
@@ -142,7 +155,7 @@ function EnergyMeter({ energy }: { energy: number }) {
         </span>
       ))}
       <span className="ml-1">
-        {energy}/{MAX_ENERGY}
+        {energy}/{max}
       </span>
     </p>
   );
@@ -165,7 +178,12 @@ function IntentBadge({ intent }: { intent: EnemyIntent }) {
           intent.actions.some((a) => a.type === "attack" && a.pierce)) && (
           <Bug className="size-4 text-fuchsia-400" aria-hidden />
         )}
-        {has("lock_main") && <Lock className="size-4 text-red-300" aria-hidden />}
+        {(has("lock_main") || has("lock_push")) && (
+          <Lock className="size-4 text-red-300" aria-hidden />
+        )}
+        {has("remote_commit") && <CloudUpload className="size-4 text-sky-300" aria-hidden />}
+        {has("wipe_working_dir") && <Eraser className="size-4 text-red-400" aria-hidden />}
+        {has("teammate_fix") && <GitBranch className="size-4 text-yellow-300" aria-hidden />}
         {has("conflict") && <GitMerge className="size-4 text-amber-300" aria-hidden />}
         {has("corrupt_working_dir") && <FileWarning className="size-4 text-fuchsia-400" aria-hidden />}
         {(has("curse_commit") || has("curse_remote")) && (

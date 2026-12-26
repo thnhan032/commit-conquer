@@ -1,8 +1,10 @@
-/** The chapters in play order. A chapter opens once the boss of the one before it falls. */
-import type { ChapterNode } from "@/engine/combatEngine";
+/** The chapters in play order. A chapter opens once the boss of the playable one before it falls. */
+import { type ChapterNode, isEncounter } from "@/engine/combatEngine";
+import type { GitState } from "@/engine/gitSimulator";
 import { CHAPTER_1 } from "./chapter1";
 import { CHAPTER_2 } from "./chapter2";
 import { CHAPTER_3 } from "./chapter3";
+import { CHAPTER_4 } from "./chapter4";
 
 export interface Chapter {
   id: number;
@@ -11,6 +13,8 @@ export interface Chapter {
   nodes: ChapterNode[];
   /** Shown when the boss falls. */
   doneBody: string;
+  /** Remote commands this chapter adds on top of the basic ones. */
+  unlocked?: GitState["unlocked"];
 }
 
 export const CHAPTERS: Chapter[] = [
@@ -35,6 +39,13 @@ export const CHAPTERS: Chapter[] = [
     doneBody:
       "Bạn đã làm chủ dòng thời gian: cất việc dang dở bằng stash, gỡ commit local bằng reset --soft và đảo ngược commit đã push bằng revert.",
   },
+  {
+    id: 4,
+    title: "Pháo Đài Production",
+    nodes: CHAPTER_4,
+    doneBody: "Bạn đã biết đồng bộ bằng pull, mượn commit bằng cherry-pick và xếp lại lịch sử bằng rebase.",
+    unlocked: ["pull", "cherry-pick", "rebase"],
+  },
 ];
 
 export const ALL_NODES = CHAPTERS.flatMap((c) => c.nodes);
@@ -47,7 +58,20 @@ export const chapterOf = (nodeId: string) =>
 export const isChapterDone = (chapter: Chapter, completed: string[]) =>
   chapter.nodes.length > 0 && completed.includes(chapter.nodes[chapter.nodes.length - 1].id);
 
+/** The chapter whose boss opens this one. A chapter still being built is skipped. */
+export const previousPlayable = (chapter: Chapter) =>
+  CHAPTERS.filter((c) => c.id < chapter.id && c.nodes.length).at(-1);
+
+export const nextPlayable = (chapter: Chapter) =>
+  CHAPTERS.find((c) => c.id > chapter.id && c.nodes.length);
+
 export function isChapterOpen(chapter: Chapter, completed: string[]) {
-  const previous = CHAPTERS.find((c) => c.id === chapter.id - 1);
+  const previous = previousPlayable(chapter);
   return !previous || isChapterDone(previous, completed);
 }
+
+/** The last enemy of a chapter. */
+export const bossOf = (chapter: Chapter) => chapter.nodes.filter(isEncounter).at(-1)!.enemy;
+
+/** Beating this stage finishes the whole game. */
+export const isGameFinale = (nodeId: string) => ALL_NODES.at(-1)!.id === nodeId;

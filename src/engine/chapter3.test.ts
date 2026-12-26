@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CHAPTER_2 } from "@/data/chapter2";
 import { BACKUP_COPY, CHAPTER_3, CTRL_Z, HOURGLASS } from "@/data/chapter3";
-import { CHAPTERS, chapterOf, isChapterOpen } from "@/data/chapters";
+import { chapterOf, isChapterOpen } from "@/data/chapters";
 import { isFinalStage, isUnlocked, playerFor } from "@/store/gameStore";
 import {
   type CombatState,
@@ -279,7 +279,7 @@ describe("chapter 3 map", () => {
     expect(open([boss2, "time-wisp"])).toEqual(["2A", "2B"]);
     expect(open([boss2, "time-wisp", "glitch-phantom"])).toEqual(["2B", "3"]);
     expect(isFinalStage(encounter("chronos-bug"))).toBe(true);
-    expect(chapterOf("chronos-bug")).toBe(CHAPTERS.at(-1));
+    expect(chapterOf("chronos-bug").id).toBe(3);
   });
 
   it("starts a fresh hero, with +10 ATK from its own forge", () => {

@@ -10,7 +10,9 @@ import {
   isMerge,
   MAIN,
   spreadPoison,
+  wipeWorkingDir,
 } from "./gitSimulator";
+import { pushFromRemote, spawnTeammateFix } from "./remote";
 import type { Verb } from "./commandParser";
 import { activeCurses, clearBoosts, corruptWorkingDir, curseCommit, curseRemote } from "./timeTravel";
 
@@ -49,6 +51,10 @@ export const MAX_SIDE_BRANCHES = 2;
 export const MERGE_BURST = 0.4;
 /** Taken at once for committing straight onto a locked main. Ignores block. */
 export const LOCK_RECOIL = 15;
+/** Block gained by a `git pull` that brings new commits in. */
+export const PULL_BLOCK = 8;
+/** Combo multiplier of the first push after `git rebase main`. */
+export const REBASE_COMBO_MULTIPLIER = 2;
 /** Per cursed commit on origin/main when the turn ends. Ignores block. */
 export const CURSE_DAMAGE = 8;
 /** What `git revert` gives back. */
@@ -77,6 +83,12 @@ export interface Relic {
   reviveShare?: number;
   /** `git reset --soft` gives its Energy back, once per turn. */
   resetRefund?: boolean;
+  /** Extra Energy every turn. */
+  turnEnergy?: number;
+  /** Damage dealt by each `git pull` that brings new commits in. */
+  pullDamage?: number;
+  /** HP healed by each `git push`. */
+  pushHeal?: number;
 }
 
 export interface PlayerState {
@@ -103,7 +115,15 @@ export type EnemyAction =
   /** Poisons the latest unpushed commit, or waits for the next one. */
   | { type: "curse_commit" }
   /** Forces a cursed commit onto origin/main. */
-  | { type: "curse_remote" };
+  | { type: "curse_remote" }
+  /** The enemy pushes to origin/main, which then is ahead of the local main. */
+  | { type: "remote_commit"; message: string }
+  /** `git push` is refused during the next player turn. */
+  | { type: "lock_push" }
+  /** Every useful file not yet staged is lost. */
+  | { type: "wipe_working_dir" }
+  /** A teammate publishes a commit on `teammate/fix`, ready to cherry-pick. */
+  | { type: "teammate_fix"; message: string; files: FileSpec[] };
 
 export interface EnemyIntent {
   label: string;
@@ -122,7 +142,7 @@ export interface EnemyConfig {
   /** Loops forever. */
   turnPattern: EnemyIntent[];
   /** Second phase: replaces the pattern once HP falls to this share of the maximum. */
-  enrage?: { below: number; turnPattern: EnemyIntent[] };
+  enrage?: { below: number; label?: string; turnPattern: EnemyIntent[] };
 }
 
 export interface EnemyState extends EnemyConfig {
@@ -170,6 +190,8 @@ export interface RestRules {
   atk: number;
   /** Max HP gained when healing while already full. 0 = healing is not offered then. */
   fullHpMaxHp: number;
+  /** Share of max HP that healing restores, `REST_HEAL_SHARE` when not set. */
+  healShare?: number;
 }
 
 export const FORGE_RULES: RestRules = { atk: REBASE_ATK, fullHpMaxHp: REST_MAX_HP };
@@ -207,7 +229,7 @@ export type CombatEvent = {
   block: number;
   enemyBlock: number;
 } & (
-  | { type: "combo" }
+  | { type: "combo"; multiplier: number }
   /** `absorbed` is the part of the damage the enemy's block took. */
   | { type: "strike"; commit: Commit; effect: CommitEffect; absorbed: number }
   | { type: "armorBreak" }
@@ -216,7 +238,13 @@ export type CombatEvent = {
   | { type: "guard"; amount: number }
   | { type: "lock"; turns: number }
   | { type: "conflict"; file: string; git: GitState }
-  | { type: "enrage" }
+  | { type: "enrage"; label?: string }
+  | { type: "sync"; damage: number; absorbed: number; gained: number }
+  | { type: "heal"; amount: number }
+  | { type: "remote"; message: string; git: GitState }
+  | { type: "lockPush"; git: GitState }
+  | { type: "wipe"; files: GameFile[]; git: GitState }
+  | { type: "teammate"; commit: Commit; git: GitState }
   | { type: "recoil"; commit: Commit; amount: number }
   | { type: "poison"; files: GameFile[]; amount: number; infected?: GameFile; git: GitState }
   | { type: "enemyAttack"; amount: number; blocked: number; pierce: boolean }
@@ -233,12 +261,20 @@ export function createPlayer(): PlayerState {
   return { hp: BASE_HP, maxHp: BASE_HP, atk: BASE_ATK, relics: [] };
 }
 
-type RelicStat = "cleanCommitBonus" | "firstTurnEnergy" | "turnBlock" | "workingDirBonus";
+type RelicStat =
+  | "cleanCommitBonus"
+  | "firstTurnEnergy"
+  | "turnBlock"
+  | "workingDirBonus"
+  | "turnEnergy"
+  | "pullDamage"
+  | "pushHeal";
 
 const relicTotal = (player: PlayerState, key: RelicStat) =>
   player.relics.reduce((sum, r) => sum + (r[key] ?? 0), 0);
 
 export const cleanCommitBonus = (player: PlayerState) => relicTotal(player, "cleanCommitBonus");
+export const maxEnergy = (player: PlayerState) => MAX_ENERGY + relicTotal(player, "turnEnergy");
 export const workingDirCap = (player: PlayerState) =>
   WORKING_DIR_CAP + relicTotal(player, "workingDirBonus");
 /** Energy price of `git switch -c`. */
@@ -282,7 +318,7 @@ export function createCombat(encounter: EncounterConfig, player: PlayerState): C
     player,
     enemy: { ...enemy, hp: enemy.maxHp, intent: enemy.turnPattern[0] },
     turn: 1,
-    energy: MAX_ENERGY + relicTotal(player, "firstTurnEnergy"),
+    energy: maxEnergy(player) + relicTotal(player, "firstTurnEnergy"),
     block: relicTotal(player, "turnBlock"),
     enemyBlock: enemy.startBlock ?? 0,
     lockedTurns: 0,
@@ -295,6 +331,8 @@ export function createCombat(encounter: EncounterConfig, player: PlayerState): C
 export interface AttackOptions {
   /** The push was typed in Terminal mode. */
   cli?: boolean;
+  /** `git rebase main` ran since the last push. */
+  rebased?: boolean;
 }
 
 export interface CommitEffect {
@@ -303,15 +341,20 @@ export interface CommitEffect {
   heal: number;
 }
 
-/** A merge commit holds no files of its own, so it never strikes or counts. */
+/** A merge commit holds no files of its own, and a cherry-picked one already struck. */
+const strikes = (c: Commit) => !isMerge(c) && !c.applied;
+
 export const isCombo = (commits: Commit[]) =>
-  commits.filter((c) => !isMerge(c) && isCleanCommit(c)).length >= COMBO_COMMITS;
+  commits.filter((c) => strikes(c) && isCleanCommit(c)).length >= COMBO_COMMITS;
+
+export const comboMultiplier = ({ rebased }: AttackOptions) =>
+  rebased ? REBASE_COMBO_MULTIPLIER : COMBO_MULTIPLIER;
 
 /** What one commit does when it is pushed. */
 export function commitEffect(
   commit: Commit,
   player: PlayerState,
-  { cli = false, combo = false }: AttackOptions & { combo?: boolean } = {},
+  { cli = false, rebased = false, combo = false }: AttackOptions & { combo?: boolean } = {},
 ): CommitEffect {
   if (commit.isPoisoned) return { damage: 0, block: 0, heal: 0 };
   const count = (status: GameFile["status"]) =>
@@ -319,7 +362,7 @@ export function commitEffect(
   const attacks = count("weapon");
   const clean = isCleanCommit(commit);
   const trashFactor = 0.5 ** count("trash");
-  const comboFactor = combo ? COMBO_MULTIPLIER : 1;
+  const comboFactor = combo ? comboMultiplier({ rebased }) : 1;
   const burstFactor = commit.burst ? 1 + MERGE_BURST : 1;
 
   // Buffs go to the strongest attacks, which only differ after a `git stash pop`.
@@ -338,6 +381,54 @@ export function commitEffect(
   };
 }
 
+/** The totals while commits and relics land one by one. */
+interface Running extends Totals {
+  events: CombatEvent[];
+  revived?: boolean;
+}
+
+const startRun = (combat: CombatState): Running => ({
+  playerHp: combat.player.hp,
+  enemyHp: combat.enemy.hp,
+  block: combat.block,
+  enemyBlock: combat.enemyBlock,
+  status: combat.status,
+  events: [],
+  revived: combat.revived,
+});
+
+const snapshot = ({ playerHp, enemyHp, block, enemyBlock }: Running) => ({
+  playerHp,
+  enemyHp,
+  block,
+  enemyBlock,
+});
+
+/** One commit takes effect. */
+function strike(
+  run: Running,
+  combat: CombatState,
+  commit: Commit,
+  options: AttackOptions & { combo?: boolean },
+) {
+  const { player } = combat;
+  const { burstOnly } = combat.enemy;
+  const effect = commitEffect(commit, player, options);
+  effect.heal = Math.min(effect.heal, player.maxHp - run.playerHp);
+  if (burstOnly && run.enemyBlock && commit.burst && effect.damage) {
+    run.enemyBlock = 0;
+    run.events.push({ type: "armorBreak", ...snapshot(run) });
+  }
+  // Burst-only armor stops the whole hit and loses nothing.
+  const absorbed =
+    burstOnly && run.enemyBlock ? effect.damage : Math.min(run.enemyBlock, effect.damage);
+  if (!burstOnly) run.enemyBlock -= absorbed;
+  run.enemyHp = Math.max(0, run.enemyHp - (effect.damage - absorbed));
+  run.playerHp += effect.heal;
+  run.block += effect.block;
+  run.events.push({ type: "strike", commit, effect, absorbed, ...snapshot(run) });
+}
+
 /**
  * Resolve commits in order; stops as soon as either side drops to 0 HP.
  * A push is a finisher: whatever Energy is left is lost, so the turn is over.
@@ -347,49 +438,68 @@ export function resolvePush(
   commits: Commit[],
   options: AttackOptions = {},
 ): { combat: CombatState; events: CombatEvent[] } {
-  const { player } = combat;
-  let playerHp = player.hp;
-  let enemyHp = combat.enemy.hp;
-  let block = combat.block;
-  let enemyBlock = combat.enemyBlock;
-  let status: CombatState["status"] = combat.status;
-  let revived = combat.revived;
-  const events: CombatEvent[] = [];
+  const run = startRun(combat);
   const combo = isCombo(commits);
-  if (combo) events.push({ type: "combo", playerHp, enemyHp, block, enemyBlock });
+  if (combo) {
+    run.events.push({ type: "combo", multiplier: comboMultiplier(options), ...snapshot(run) });
+  }
 
-  for (const commit of commits.filter((c) => !isMerge(c))) {
+  for (const commit of commits.filter(strikes)) {
     if (commit.isPoisoned) {
-      playerHp = Math.max(0, playerHp - POISON_RECOIL);
-      events.push({ type: "recoil", commit, amount: POISON_RECOIL, playerHp, enemyHp, block, enemyBlock });
-      const back = playerHp ? 0 : reviveHp(player, revived);
+      run.playerHp = Math.max(0, run.playerHp - POISON_RECOIL);
+      run.events.push({ type: "recoil", commit, amount: POISON_RECOIL, ...snapshot(run) });
+      const back = run.playerHp ? 0 : reviveHp(combat.player, run.revived);
       if (back) {
-        playerHp = back;
-        revived = true;
-        events.push({ type: "revive", amount: back, playerHp, enemyHp, block, enemyBlock });
+        run.playerHp = back;
+        run.revived = true;
+        run.events.push({ type: "revive", amount: back, ...snapshot(run) });
       }
     } else {
-      const effect = commitEffect(commit, player, { ...options, combo });
-      effect.heal = Math.min(effect.heal, player.maxHp - playerHp);
-      const { burstOnly } = combat.enemy;
-      if (burstOnly && enemyBlock && commit.burst && effect.damage) {
-        enemyBlock = 0;
-        events.push({ type: "armorBreak", playerHp, enemyHp, block, enemyBlock });
-      }
-      // Burst-only armor stops the whole hit and loses nothing.
-      const absorbed = burstOnly && enemyBlock ? effect.damage : Math.min(enemyBlock, effect.damage);
-      if (!burstOnly) enemyBlock -= absorbed;
-      enemyHp = Math.max(0, enemyHp - (effect.damage - absorbed));
-      playerHp += effect.heal;
-      block += effect.block;
-      events.push({ type: "strike", commit, effect, absorbed, playerHp, enemyHp, block, enemyBlock });
+      strike(run, combat, commit, { ...options, combo });
     }
-    if (enemyHp === 0) status = "won";
-    else if (playerHp === 0) status = "lost";
-    if (status !== "ongoing") break;
+    if (run.enemyHp === 0) run.status = "won";
+    else if (run.playerHp === 0) run.status = "lost";
+    if (run.status !== "ongoing") break;
   }
-  const next = withTotals(combat, { playerHp, enemyHp, block, enemyBlock, status });
-  return { combat: commits.length ? { ...next, energy: 0, revived } : next, events };
+
+  if (commits.length && run.status === "ongoing") {
+    const { player } = combat;
+    const amount = Math.min(relicTotal(player, "pushHeal"), player.maxHp - run.playerHp);
+    if (amount > 0) {
+      run.playerHp += amount;
+      run.events.push({ type: "heal", amount, ...snapshot(run) });
+    }
+  }
+  const next = withTotals(combat, run);
+  return {
+    combat: commits.length ? { ...next, energy: 0, revived: run.revived } : next,
+    events: run.events,
+  };
+}
+
+/** A cherry-picked commit lands at once, without ending the turn. */
+export function resolvePick(
+  combat: CombatState,
+  commit: Commit,
+  { cli }: AttackOptions = {},
+): { combat: CombatState; events: CombatEvent[] } {
+  const run = startRun(combat);
+  strike(run, combat, commit, { cli });
+  if (run.enemyHp === 0) run.status = "won";
+  return { combat: withTotals(combat, run), events: run.events };
+}
+
+/** `git pull` brought commits in: the synced main defends, and CI/CD may strike. */
+export function resolvePull(combat: CombatState): { combat: CombatState; events: CombatEvent[] } {
+  const run = startRun(combat);
+  const damage = relicTotal(combat.player, "pullDamage");
+  const absorbed = Math.min(run.enemyBlock, damage);
+  run.enemyBlock -= absorbed;
+  run.enemyHp = Math.max(0, run.enemyHp - (damage - absorbed));
+  run.block += PULL_BLOCK;
+  run.events.push({ type: "sync", damage, absorbed, gained: PULL_BLOCK, ...snapshot(run) });
+  if (run.enemyHp === 0) run.status = "won";
+  return { combat: withTotals(combat, run), events: run.events };
 }
 
 /** Committing straight onto a locked main bites back at once. */
@@ -438,18 +548,27 @@ export function resolveConflict(
   };
 }
 
-/**
- * What a command that just succeeded does to the fight, apart from ending the turn.
- * At most one of `commit`, `side` and `pushed` is set.
- */
+/** The parts of a successful command that the fight reacts to. */
+export interface CommandOutcome {
+  verb?: string;
+  commit?: Commit;
+  side?: "ours" | "theirs";
+  pushed?: Commit[];
+  picked?: Commit;
+  rebased?: boolean;
+}
+
+/** What a command that just succeeded does to the fight, apart from ending the turn. */
 export function resolveCommand(
   combat: CombatState,
-  { commit, side, pushed }: { commit?: Commit; side?: "ours" | "theirs"; pushed?: Commit[] },
+  { verb, commit, side, pushed, picked, rebased }: CommandOutcome,
   options: AttackOptions = {},
 ): { combat: CombatState; events: CombatEvent[] } {
   if (commit) return resolveCommit(combat, commit);
   if (side) return resolveConflict(combat, side);
-  return resolvePush(combat, pushed ?? [], options);
+  if (picked) return resolvePick(combat, picked, options);
+  if (verb === "pull") return resolvePull(combat);
+  return resolvePush(combat, pushed ?? [], { ...options, rebased });
 }
 
 /** Poison bites and spreads, the enemy acts on its telegraphed intent, then a new player turn starts. */
@@ -472,6 +591,8 @@ export function resolveEndTurn(
   const enemyHp = combat.enemy.hp;
   let revived = combat.revived;
   const events: CombatEvent[] = [];
+  // A push lock only lasts for the player turn that just ended.
+  if (git.pushLocked) git = { ...git, pushLocked: false };
   const lost = () => ({
     combat: { ...withTotals(combat, { playerHp, enemyHp, block, enemyBlock, status: "lost" }), revived },
     git,
@@ -536,6 +657,20 @@ export function resolveEndTurn(
     } else if (action.type === "block") {
       enemyBlock += action.amount;
       events.push({ type: "armor", amount: action.amount, playerHp, enemyHp, block, enemyBlock });
+    } else if (action.type === "remote_commit") {
+      git = pushFromRemote(git, action.message).git;
+      events.push({ type: "remote", message: action.message, git, playerHp, enemyHp, block, enemyBlock });
+    } else if (action.type === "lock_push") {
+      git = { ...git, pushLocked: true };
+      events.push({ type: "lockPush", git, playerHp, enemyHp, block, enemyBlock });
+    } else if (action.type === "wipe_working_dir") {
+      const wiped = wipeWorkingDir(git);
+      git = wiped.git;
+      events.push({ type: "wipe", files: wiped.removed, git, playerHp, enemyHp, block, enemyBlock });
+    } else if (action.type === "teammate_fix") {
+      git = spawnTeammateFix(git, action.message, action.files);
+      const commit = git.commits[git.commits.length - 1];
+      events.push({ type: "teammate", commit, git, playerHp, enemyHp, block, enemyBlock });
     } else if (action.type === "corrupt_working_dir") {
       const corrupted = corruptWorkingDir(git);
       git = corrupted.git;
@@ -574,7 +709,9 @@ export function resolveEndTurn(
   const turn = combat.turn + 1;
   const { enrage, maxHp } = next.enemy;
   const enraging = !combat.enraged && enrage !== undefined && enemyHp <= maxHp * enrage.below;
-  if (enraging) events.push({ type: "enrage", playerHp, enemyHp, block: next.block, enemyBlock });
+  if (enraging) {
+    events.push({ type: "enrage", label: enrage.label, playerHp, enemyHp, block: next.block, enemyBlock });
+  }
   const enraged = combat.enraged || enraging;
   const patternStart = enraging ? turn : combat.patternStart;
   const turnPattern = enraged && enrage ? enrage.turnPattern : next.enemy.turnPattern;
@@ -588,7 +725,7 @@ export function resolveEndTurn(
       lockedTurns,
       enraged,
       patternStart,
-      energy: MAX_ENERGY,
+      energy: maxEnergy(combat.player),
       revived,
       refundUsed: false,
       enemy: { ...next.enemy, intent: turnPattern[(turn - patternStart) % turnPattern.length] },
@@ -660,7 +797,8 @@ export function forgeOutcome(
   const missing = maxHp - hp;
   if (option === "rebase") return { choice: "rebase", missing };
   if (!missing && rules.fullHpMaxHp) return { choice: "vitality", missing };
-  return { choice: "stash", missing: Math.max(0, missing - Math.round(maxHp * REST_HEAL_SHARE)) };
+  const heal = Math.round(maxHp * (rules.healShare ?? REST_HEAL_SHARE));
+  return { choice: "stash", missing: Math.max(0, missing - heal) };
 }
 
 /** HP missing after a won fight, which the next stage starts without. */

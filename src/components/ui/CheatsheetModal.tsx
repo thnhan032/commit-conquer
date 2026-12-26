@@ -1,3 +1,4 @@
+import { chapterById } from "@/data/chapters";
 import { strings } from "@/data/strings";
 import { canBranch, canTimeTravel } from "@/engine/commandParser";
 import { Button } from "./Button";
@@ -8,8 +9,19 @@ export function CheatsheetModal({ chapter, onClose }: { chapter: number; onClose
   const unlocked = { chapter, branchCost: 1 };
   const branching = canBranch(unlocked);
   const timeTravel = canTimeTravel(unlocked);
-  const rows = [...t.rows, ...(branching ? t.branchRows : []), ...(timeTravel ? t.timeRows : [])];
-  const rules = [...t.rules, ...(branching ? t.branchRules : []), ...(timeTravel ? t.timeRules : [])];
+  const remote = !!chapterById(chapter).unlocked;
+  const rows = [
+    ...t.rows,
+    ...(branching ? t.branchRows : []),
+    ...(timeTravel ? t.timeRows : []),
+    ...(remote ? t.remoteRows : []),
+  ];
+  const rules = [
+    ...(remote ? t.remoteRules : []),
+    ...t.rules,
+    ...(branching ? t.branchRules : []),
+    ...(timeTravel ? t.timeRules : []),
+  ];
   return (
     <Modal title={t.title} onClose={onClose} wide>
       <p className="mt-3 border border-slate-700 bg-slate-950 px-3 py-2 text-xs leading-5 text-sky-300">

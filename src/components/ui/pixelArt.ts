@@ -1,5 +1,6 @@
 /** Built-in pixel art, shown until real PNGs exist in public/sprites. */
 import { CHAPTER_3_ART } from "./pixelArtChapter3";
+import { CHAPTER_4_ART } from "./pixelArtChapter4";
 
 export interface PixelArt {
   palette: Record<string, string>;
@@ -305,6 +306,7 @@ const BACKUP_BRANCH: PixelArt = {
 
 export const PIXEL_ART: Record<string, PixelArt> = {
   ...CHAPTER_3_ART,
+  ...CHAPTER_4_ART,
   "mob-branchling": BRANCHLING,
   "side-twin-hydra": TWIN_HYDRA,
   "side-conflict-imp": CONFLICT_IMP,

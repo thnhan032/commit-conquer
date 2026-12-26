@@ -23,6 +23,14 @@ import {
   unstageFiles,
 } from "./gitSimulator";
 import {
+  TEAMMATE_BRANCH,
+  cherryPick,
+  incomingCommits,
+  isDiverged,
+  pickableCommit,
+  replayOnRemote,
+} from "./remote";
+import {
   POP_BONUS,
   activeCurses,
   isCurseRef,
@@ -55,13 +63,15 @@ export interface OutputLine {
 export type GitVerb = "status" | "add" | "commit" | "push" | "restore";
 /** Git verbs that only work from the branching chapter on. `checkout` is an alias of `switch`. */
 export type BranchVerb = "switch" | "merge";
+/** Git verbs a chapter lists in `GitState.unlocked`. */
+export type RemoteVerb = NonNullable<GitState["unlocked"]>[number];
 /** Chapter 3 commands. `pop` is `git stash pop`, `reset` is `git reset --soft`. */
 export type TimeVerb = "stash" | "pop" | "reset" | "revert";
 /**
  * `unstage` is `git restore --staged`. `resolve` and `end` are not Git at all: one picks
  * a side of a merge conflict, the other ends the player turn.
  */
-export type Verb = GitVerb | BranchVerb | TimeVerb | "unstage" | "resolve" | "end";
+export type Verb = GitVerb | BranchVerb | TimeVerb | RemoteVerb | "unstage" | "resolve" | "end";
 const END_WORDS = ["end", "next"];
 export const GIT_VERBS: GitVerb[] = ["status", "add", "commit", "push", "restore"];
 const BRANCH_VERBS = ["switch", "merge"];
@@ -82,10 +92,14 @@ export interface CommandRules {
 export const DEFAULT_RULES: CommandRules = { chapter: 1, branchCost: 1 };
 /** First chapter with `git switch` and `git merge`. */
 export const BRANCHING_CHAPTER = 2;
-export const canBranch = ({ chapter }: CommandRules) => chapter >= BRANCHING_CHAPTER;
+/** The remote chapter has its own commands and was not built around side branches. */
+export const REMOTE_CHAPTER = 4;
+export const canBranch = ({ chapter }: CommandRules) =>
+  chapter >= BRANCHING_CHAPTER && chapter < REMOTE_CHAPTER;
 /** First chapter with `git stash`, `git reset --soft` and `git revert`. */
 export const TIME_TRAVEL_CHAPTER = 3;
-export const canTimeTravel = ({ chapter }: CommandRules) => chapter >= TIME_TRAVEL_CHAPTER;
+export const canTimeTravel = ({ chapter }: CommandRules) =>
+  chapter >= TIME_TRAVEL_CHAPTER && chapter < REMOTE_CHAPTER;
 
 export type CommandResult =
   | { ok: false; lines: OutputLine[] }
@@ -98,6 +112,10 @@ export type CommandResult =
       cost: number;
       /** Commits sent to origin/main. Only for `git push`. */
       pushed?: Commit[];
+      /** The push follows a `git rebase main`. Only for `git push`. */
+      rebased?: boolean;
+      /** The copy made on main. Only for `git cherry-pick`. */
+      picked?: Commit;
       /** Number of files cleansed. Only for `git restore`. */
       restored?: number;
       /** The new commit. Only for `git commit`. */
@@ -184,7 +202,7 @@ function parseCommand(
   }
   const branching = canBranch(rules);
   const timeTravel = canTimeTravel(rules);
-  const help = t.missingVerbHint(rules.chapter, branching, timeTravel);
+  const help = t.missingVerbHint(rules.chapter, branching, timeTravel, git.unlocked);
   if (program === "resolve" && branching) return runResolve(git, [verb, ...args].filter(Boolean));
   if (program !== "git") return fail(t.notGit(program ?? ""), t.notGitHint);
   if (!verb) return fail(t.missingVerb, help);
@@ -218,6 +236,15 @@ function parseCommand(
       break;
     case "revert":
       if (timeTravel) return runRevert(git, args);
+      break;
+    case "pull":
+      if (git.unlocked?.includes(verb)) return runPull(git, args);
+      break;
+    case "rebase":
+      if (git.unlocked?.includes(verb)) return runRebase(git, args);
+      break;
+    case "cherry-pick":
+      if (git.unlocked?.includes(verb)) return runCherryPick(git, args);
       break;
   }
   return fail(t.unknownVerb(verb, rules.chapter), help);
@@ -388,6 +415,11 @@ function runStatus(git: GitState, atk?: number): CommandResult {
   const dirty = dirtyFiles(git);
   const ahead = unpushedCommits(git).length;
   const lines = [line(t.onBranch(git.HEAD, ahead))];
+  const behind = incomingCommits(git).length;
+  if (behind) lines.push(line(t.behind(behind), "error"));
+  if (git.pushLocked) lines.push(line(t.pushLockedNote, "error"));
+  const fix = pickableCommit(git);
+  if (fix) lines.push(line(t.teammateNote(fix.id, fix.message), "success"));
   for (const branch of sideBranches(git)) {
     const waiting = unmergedCommits(git, branch).length;
     if (waiting) lines.push(line(t.awaitingMerge(branch, waiting), "hint"));
@@ -496,6 +528,8 @@ function runPush(git: GitState, args: string[]): CommandResult {
   if (args.length && !explicit) return fail(t.pushTarget(args.join(" ")), t.pushHint);
   // A bare `git push` would push the branch checked out, and the game only has origin/main.
   if (git.HEAD !== MAIN && !explicit) return fail(t.pushOffMain(git.HEAD), t.pushOffMainHint);
+  if (git.pushLocked) return fail(t.pushLocked, t.pushLockedHint);
+  if (isDiverged(git)) return fail(t.pushRejected, t.pushRejectedHint);
   const { git: next, pushed } = pushCommits(git);
   if (!pushed.length) {
     const unmerged = sideBranches(git).find((b) => unmergedCommits(git, b).length);
@@ -511,10 +545,63 @@ function runPush(git: GitState, args: string[]): CommandResult {
   return {
     ok: true,
     verb: "push",
-    git: next,
+    git: git.rebased ? { ...next, rebased: false } : next,
     pushed,
+    rebased: git.rebased,
     cost: 1,
     lines: [line(t.pushed(pushed.length), "success")],
+  };
+}
+
+function runPull(git: GitState, args: string[]): CommandResult {
+  const rest = args.filter((a) => a !== "--rebase").join(" ");
+  if (rest && rest !== "origin main") return fail(t.pullArgs, t.pullHint);
+  const incoming = incomingCommits(git).length;
+  if (!incoming) return fail(t.pullUpToDate, t.pullUpToDateHint);
+  return {
+    ok: true,
+    verb: "pull",
+    git: replayOnRemote(git),
+    cost: 1,
+    lines: [line(t.pulled(incoming), "success")],
+  };
+}
+
+function runRebase(git: GitState, args: string[]): CommandResult {
+  if (args.length !== 1 || (args[0] !== "main" && args[0] !== "origin/main")) {
+    return fail(t.rebaseArgs, t.rebaseHint);
+  }
+  if (!isDiverged(git)) return fail(t.rebaseUpToDate, t.rebaseUpToDateHint);
+  const count = unpushedCommits(git).length;
+  if (!count) return fail(t.rebaseNothing, t.rebaseNothingHint);
+  return {
+    ok: true,
+    verb: "rebase",
+    git: { ...replayOnRemote(git), rebased: true },
+    cost: 1,
+    lines: [line(t.rebased(count), "success")],
+  };
+}
+
+function runCherryPick(git: GitState, args: string[]): CommandResult {
+  const [target, ...rest] = args;
+  if (!target || rest.length) return fail(t.pickArgs, t.pickHint);
+  const source = pickableCommit(git);
+  if (!source) {
+    return git.branches[TEAMMATE_BRANCH]
+      ? fail(t.pickDone, t.pickDoneHint)
+      : fail(t.pickNoBranch, t.pickNoBranchHint);
+  }
+  const matches = target === TEAMMATE_BRANCH || (target.length >= 4 && source.id.startsWith(target));
+  if (!matches) return fail(t.pickUnknown(target), t.pickFound(source.id));
+  const { git: next, commit } = cherryPick(git, source);
+  return {
+    ok: true,
+    verb: "cherry-pick",
+    git: next,
+    picked: commit,
+    cost: 1,
+    lines: [line(t.picked(source.id, commit.id, commit.message), "success")],
   };
 }
 
@@ -597,7 +684,16 @@ export function completeInput(
   else if (parts[0] === "resolve" && git.merging && parts.length === 2) pool = [...SIDES];
   else if (parts[0] !== "git") return { input, candidates: [] };
   else if (parts.length === 2) {
-    pool = [...GIT_VERBS, ...(branching ? BRANCH_VERBS : []), ...(timeTravel ? TIME_VERBS : [])];
+    pool = [
+      ...GIT_VERBS,
+      ...(branching ? BRANCH_VERBS : []),
+      ...(timeTravel ? TIME_VERBS : []),
+      ...(git.unlocked ?? []),
+    ];
+  } else if (parts[1] === "rebase" && parts.length === 3) pool = ["main"];
+  else if (parts[1] === "cherry-pick" && parts.length === 3) {
+    const fix = pickableCommit(git);
+    pool = fix ? [fix.id] : [];
   } else if (timeTravel && parts[1] === "stash") pool = parts.length === 3 ? ["pop"] : [];
   else if (timeTravel && parts[1] === "reset") pool = last.startsWith("-") ? ["--soft"] : ["HEAD~1"];
   else if (timeTravel && parts[1] === "revert") pool = ["HEAD"];

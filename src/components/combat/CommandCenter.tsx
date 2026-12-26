@@ -1,6 +1,8 @@
 import {
   Archive,
   ArchiveRestore,
+  CherryIcon,
+  CloudDownload,
   CloudUpload,
   GitBranchPlus,
   GitCommitHorizontal,
@@ -21,18 +23,20 @@ import {
   type BranchVerb,
   type GitVerb,
   type LineTone,
+  type RemoteVerb,
   type TimeVerb,
   canBranch,
   canTimeTravel,
   completeInput,
 } from "@/engine/commandParser";
 import { type GitState, MAIN, headCommitId, sideBranches, unmergedCommits } from "@/engine/gitSimulator";
+import { TEAMMATE_BRANCH, isDiverged, pickableCommit } from "@/engine/remote";
 import { activeCurses } from "@/engine/timeTravel";
 import { type Battle, type LogLine, type TargetVerb, commandRules, useGameStore } from "@/store/gameStore";
 
 const t = strings.terminal;
 
-type CardId = GitVerb | BranchVerb | TimeVerb | "unstage";
+type CardId = GitVerb | BranchVerb | TimeVerb | RemoteVerb | "unstage";
 
 const CARDS: Record<CardId, { Icon: LucideIcon; color: string; cost: number; command: string }> = {
   status: { Icon: Search, color: "text-sky-300", cost: 0, command: "git status" },
@@ -47,6 +51,9 @@ const CARDS: Record<CardId, { Icon: LucideIcon; color: string; cost: number; com
   pop: { Icon: ArchiveRestore, color: "text-violet-300", cost: 1, command: "git stash pop" },
   reset: { Icon: History, color: "text-orange-300", cost: 1, command: "git reset --soft" },
   revert: { Icon: RotateCcw, color: "text-rose-300", cost: 1, command: "git revert" },
+  pull: { Icon: CloudDownload, color: "text-sky-300", cost: 1, command: "git pull" },
+  "cherry-pick": { Icon: CherryIcon, color: "text-yellow-300", cost: 1, command: "git cherry-pick" },
+  rebase: { Icon: GitMerge, color: "text-violet-300", cost: 1, command: "git rebase main" },
 };
 /** In the order they are dealt. */
 const DECK: CardId[] = ["status", "add", "commit", "push", "restore", "unstage"];
@@ -67,6 +74,13 @@ function mergeTarget(git: GitState): string {
 }
 const needsFile = (id: CardId): id is TargetVerb =>
   id === "add" || id === "restore" || id === "unstage";
+
+/** A remote card lights up when playing it would do something. */
+function isCalling(id: CardId, git: GitState) {
+  if (id === "pull") return isDiverged(git);
+  if (id === "cherry-pick") return pickableCommit(git) !== undefined;
+  return false;
+}
 
 const TONE: Record<LineTone, string> = {
   input: "text-slate-100",
@@ -106,7 +120,8 @@ function ActionCards({ battle }: { battle: Battle }) {
   const rules = commandRules(battle);
   const branching = canBranch(rules);
   const timeTravel = canTimeTravel(rules);
-  const deck = [...(branching ? BRANCH_DECK : DECK), ...(timeTravel ? TIME_DECK : [])];
+  const topRow: CardId[] = [...(branching ? BRANCH_DECK : DECK), ...(git.unlocked ?? [])];
+  const deck = [...topRow, ...(timeTravel ? TIME_DECK : [])];
   const { targeting, runCommand, toggleTargeting, cancelTargeting } = useGameStore();
 
   useEffect(() => {
@@ -127,6 +142,8 @@ function ActionCards({ battle }: { battle: Battle }) {
       pop: "git stash pop",
       reset: "git reset --soft HEAD~1",
       revert: `git revert ${curse && curse.id !== headCommitId(git) ? curse.id : "HEAD"}`,
+      rebase: "git rebase main",
+      "cherry-pick": `git cherry-pick ${pickableCommit(git)?.id ?? TEAMMATE_BRANCH}`,
     };
     void runCommand(commands[verb] ?? `git ${verb}`);
   };
@@ -134,13 +151,10 @@ function ActionCards({ battle }: { battle: Battle }) {
   return (
     <div
       className={`grid min-h-0 flex-1 gap-2 bg-zinc-900 px-4 ${
-        branching
-          ? "grid-cols-[repeat(8,minmax(0,1fr))_minmax(96px,0.8fr)]"
-          : "grid-cols-[repeat(6,minmax(0,1fr))_minmax(96px,0.8fr)]"
-      } ${
         // Two rows: eight cards above the four time cards, so each row has to be flatter.
         timeTravel ? "grid-rows-2 py-2" : "py-3"
       }`}
+      style={{ gridTemplateColumns: `repeat(${topRow.length}, minmax(0, 1fr)) minmax(96px, 0.8fr)` }}
     >
       {deck.map((verb) => {
         const { Icon, color, command } = CARDS[verb];
@@ -179,7 +193,7 @@ function ActionCards({ battle }: { battle: Battle }) {
             } ${
               cost > energy ? "opacity-50" : ""
             } ${
-              active
+              active || (!disabled && isCalling(verb, git))
                 ? "-translate-y-1 animate-glow border-amber-400 bg-slate-700"
                 : `bg-slate-800 enabled:hover:-translate-y-1 enabled:hover:bg-slate-700 ${
                     // Amber marks the card that ends the turn.
@@ -256,8 +270,9 @@ function CommandTicker({ log, branch }: { log: LogLine[]; branch: string }) {
   const lastInput = log.findLastIndex((l) => l.tone === "input");
   const command = log[lastInput]?.text;
   const output = log.slice(lastInput + 1);
-  // These print many lines or narrate the fight: only the latest line fits.
-  const shown = /^(git (status|push)|end|next)/.test(command ?? "") ? output.slice(-1) : output;
+  // These print many lines or narrate the fight: only the latest line fits. A refusal is shown whole.
+  const long = /^(git (status|push)|end|next)/.test(command ?? "") && output[0]?.tone !== "error";
+  const shown = long ? output.slice(-1) : output;
   const text = shown.map((l) => l.text).join(" ");
   return (
     <div
