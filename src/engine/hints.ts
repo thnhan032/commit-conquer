@@ -40,6 +40,16 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
   const blockWaiting = preview.block > block;
   if (threatened && blockWaiting && energy === 1) return push(t.pushBlock);
 
+  // A bad file in the Staging Area would spoil the next commit. Poison goes first.
+  const stagedBad =
+    git.stagingArea.find((f) => f.status === "poisoned") ?? git.stagingArea.find(isRestorable);
+  if (stagedBad) {
+    return {
+      concept: stagedBad.status === "poisoned" ? t.unstagePoison : t.unstageTrash,
+      command: `git restore --staged ${stagedBad.name}`,
+    };
+  }
+
   const weapon = find("weapon");
   const buff = find("buff");
   const shield = find("shield");
@@ -48,10 +58,7 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
       if (staged("weapon") && !staged("buff") && buff) return add(t.pairBuff, buff.name);
       if (staged("buff") && !staged("weapon") && weapon) return add(t.pairBuff, weapon.name);
     }
-    return {
-      concept: git.stagingArea.some(isRestorable) ? t.commitDirty : t.commit,
-      command: `git commit -m "${t.sampleMessage}"`,
-    };
+    return { concept: t.commit, command: `git commit -m "${t.sampleMessage}"` };
   }
 
   // Poison costs more every turn it stays, so it comes before everything else.
@@ -70,7 +77,7 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
 
   // A full add, commit, push needs the whole turn, so blocking has to come first.
   const heavy = incomingDamage(combat) - block >= SHIELD_BLOCK;
-  if (heavy && !blockWaiting && shield && energy === 3) return add(t.addShield, shield.name);
+  if (heavy && !blockWaiting && shield && energy >= MAX_ENERGY) return add(t.addShield, shield.name);
 
   // Clear trash once it would keep new files from being drawn.
   const total = dirtyFiles(git).length;
@@ -78,7 +85,7 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
     return { concept: t.restoreTrash, command: `git restore ${bad[0].name}` };
   }
   // Push ends the turn, so with a full turn left there is room to stack one more commit first.
-  const roomForMore = energy === MAX_ENERGY && weapon !== undefined;
+  const roomForMore = energy >= MAX_ENERGY && weapon !== undefined;
   if (isCombo(waiting) && !roomForMore) return push(t.pushCombo);
   if (threatened && blockWaiting && !roomForMore) return push(t.pushBlock);
 

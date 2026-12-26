@@ -11,7 +11,7 @@ import {
   STAGING_CAP,
   WORKING_DIR_CAP,
 } from "@/engine/combatEngine";
-import { isValidTarget, useGameStore } from "@/store/gameStore";
+import { isValidTarget, targetCommand, useGameStore } from "@/store/gameStore";
 import { type GameFile, type GitState, dirtyFiles, isRestorable } from "@/engine/gitSimulator";
 
 const t = strings.combat;
@@ -26,7 +26,16 @@ const CARD = {
   clean: { style: "border-slate-700 bg-slate-800 text-slate-300", Icon: FileCheck },
 };
 
-export function FileZones({ git, statusTick }: { git: GitState; statusTick: number }) {
+export function FileZones({
+  git,
+  statusTick,
+  atk,
+}: {
+  git: GitState;
+  statusTick: number;
+  /** What a weapon file hits for. */
+  atk: number;
+}) {
   return (
     <LayoutGroup>
       <div className="grid min-h-0 grid-cols-2 divide-x divide-slate-800 border-r border-slate-800">
@@ -37,8 +46,9 @@ export function FileZones({ git, statusTick }: { git: GitState; statusTick: numb
           capacityTitle={t.capacityTitle}
           files={dirtyFiles(git)}
           empty={t.workingEmpty}
-          targetable
+          zone="working"
           statusTick={statusTick}
+          atk={atk}
         />
         <Zone
           title={t.staging}
@@ -47,12 +57,16 @@ export function FileZones({ git, statusTick }: { git: GitState; statusTick: numb
           capacityTitle={t.stagingCapacityTitle}
           files={git.stagingArea}
           empty={t.stagingEmpty}
+          zone="staging"
           statusTick={statusTick}
+          atk={atk}
         />
       </div>
     </LayoutGroup>
   );
 }
+
+type ZoneId = "working" | "staging";
 
 interface ZoneProps {
   title: string;
@@ -63,8 +77,9 @@ interface ZoneProps {
   files: GameFile[];
   empty: string;
   statusTick: number;
-  /** Files here can be picked by the `git add` and `git restore` cards. */
-  targetable?: boolean;
+  atk: number;
+  /** `git add` and `git restore` pick from "working", `git restore --staged` from "staging". */
+  zone: ZoneId;
 }
 
 function Zone({
@@ -75,7 +90,8 @@ function Zone({
   files,
   empty,
   statusTick,
-  targetable = false,
+  atk,
+  zone,
 }: ZoneProps) {
   return (
     <section aria-label={title} className="flex min-h-0 flex-col">
@@ -95,7 +111,7 @@ function Zone({
           ({files.length}/{capacity})
         </span>
       </h2>
-      {targetable && <RestoreAllButton files={files} />}
+      {zone === "working" && <RestoreAllButton files={files} />}
       {/* Only clip when scrolling is needed, so cards can fly between the two zones. */}
       <ul className={`min-h-0 flex-1 space-y-1.5 p-2 ${files.length > 4 ? "overflow-y-auto" : ""}`}>
         <AnimatePresence mode="popLayout">
@@ -104,7 +120,8 @@ function Zone({
               key={file.id}
               file={file}
               statusTick={statusTick}
-              targetable={targetable}
+              atk={atk}
+              zone={zone}
             />
           ))}
         </AnimatePresence>
@@ -147,19 +164,23 @@ function noteFor(file: GameFile): string | undefined {
 interface FileCardProps {
   file: GameFile;
   statusTick: number;
-  targetable: boolean;
+  atk: number;
+  zone: ZoneId;
 }
 
-function FileCard({ file, statusTick, targetable }: FileCardProps) {
-  const targeting = useGameStore((s) => (targetable ? s.targeting : null));
+function FileCard({ file, statusTick, atk, zone }: FileCardProps) {
+  const targeting = useGameStore((s) =>
+    s.targeting && (s.targeting === "unstage") === (zone === "staging") ? s.targeting : null,
+  );
   const runCommand = useGameStore((s) => s.runCommand);
   const isTarget = targeting !== null && isValidTarget(targeting, file);
   const { style, Icon } = CARD[file.status];
   const note = noteFor(file);
-  // Only Working Directory cards react, so a card does not replay it after moving to Staging.
+  // A staged card only reacts to being slipped in, so a cleanse is not replayed after moving.
   const flash = useGameStore((s) => {
     const fx = s.battle?.fx;
-    return targetable && fx?.files?.ids.includes(file.id) ? fx.files.kind : undefined;
+    if (!fx?.files?.ids.includes(file.id)) return undefined;
+    return zone === "working" || fx.files.kind === "infected" ? fx.files.kind : undefined;
   });
   const flashKey = useGameStore((s) => (flash ? s.battle?.fx.key : undefined));
   // A cleansed file that leaves the zone stays long enough to show the sweep.
@@ -187,7 +208,7 @@ function FileCard({ file, statusTick, targetable }: FileCardProps) {
         <button
           type="button"
           disabled={!isTarget}
-          onClick={() => void runCommand(`git ${targeting} ${file.name}`)}
+          onClick={() => targeting && void runCommand(`git ${targetCommand(targeting)} ${file.name}`)}
           // Remount on each `git status` so the flash plays again.
           key={statusTick}
           className={`flex w-full items-center gap-2 border px-2 py-1.5 text-left text-xs transition-opacity ${style} ${
@@ -208,7 +229,7 @@ function FileCard({ file, statusTick, targetable }: FileCardProps) {
             {file.name}
           </span>
           <span className="shrink-0 bg-slate-950/50 px-1.5 text-[11px] font-bold leading-4">
-            {fileStat(file.status)}
+            {fileStat(file.status, atk)}
           </span>
         </button>
         {file.status === "poisoned" &&

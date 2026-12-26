@@ -35,7 +35,7 @@ export const strings = {
     notGit: (cmd: string) => `"${cmd}" không phải lệnh Git.`,
     notGitHint: "Lệnh bắt đầu bằng git, hoặc gõ end để qua lượt.",
     missingVerb: "Bạn muốn git làm gì? Lệnh còn thiếu hành động.",
-    missingVerbHint: "Chương 1 có: status, add, commit, push, restore",
+    missingVerbHint: "Chương 1 có: status, add, commit, push, restore, restore --staged",
     unknownVerb: (verb: string) => `"git ${verb}" chưa mở khóa ở Chương 1 (hoặc bị gõ sai).`,
     unsupportedFlag: (cmd: string, flag: string) =>
       `"${cmd}" ở Chương 1 chưa hỗ trợ tùy chọn "${flag}".`,
@@ -43,7 +43,7 @@ export const strings = {
     noEnergy: "Hết Energy! Hãy bấm [Qua lượt] (hoặc gõ end).",
     notEnoughEnergy: (cost: number, energy: number) =>
       `Lệnh này cần ${cost} Energy nhưng bạn chỉ còn ${energy}.`,
-    energyHint: "add và restore tốn 1 Energy cho mỗi file. Riêng git restore . luôn tốn 2.",
+    energyHint: "add và restore tốn 1 Energy cho mỗi file. Riêng restore . và restore --staged . luôn tốn 2.",
     endArgs: "Để qua lượt, chỉ cần gõ: end",
     ended: "Bạn kết thúc lượt.",
 
@@ -105,7 +105,12 @@ export const strings = {
     restoreDotEmpty: "Không có file rác hay nhiễm độc nào trong Working Directory.",
     restoreStaged: (f: string) =>
       `"${f}" đã nằm trong Staging Area, còn git restore chỉ dọn Working Directory.`,
-    restoreStagedHint: "Ở Chương 1, hãy commit nó và chịu phạt, hoặc bấm Rewind để chơi lại.",
+    restoreStagedHint: "Gỡ nó ra trước bằng git restore --staged <file>.",
+    unstageNothing: "git restore --staged cần biết bạn muốn gỡ file nào.",
+    unstageHint: "Thử: git restore --staged <tên-file>",
+    unstageEmpty: "Staging Area đang trống, không có gì để gỡ.",
+    notStaged: (f: string) => `"${f}" không nằm trong Staging Area.`,
+    unstaged: (f: string) => `Đã gỡ khỏi Staging Area: ${f}`,
     restoreGood: (f: string) =>
       `"${f}" là file tốt! Restore sẽ xóa mất thay đổi bạn vừa viết nên game đã chặn lại.`,
     restoreGoodHint: "Ngoài đời Git không hỏi lại đâu, hãy luôn kiểm tra trước khi restore.",
@@ -124,8 +129,9 @@ export const strings = {
     pushCombo: "Bạn có từ 2 commit sạch đang chờ. Push cùng lúc để kích hoạt PUSH COMBO x1.5! Push xong là hết lượt.",
     push: "Không còn gì để thêm. Push để commit có hiệu lực và kết thúc lượt.",
     commit: "Đóng gói Staging Area thành một commit (1 Energy).",
-    commitDirty:
-      "Staging Area đang lẫn file xấu và Chương 1 chưa có lệnh gỡ ra. Commit rồi chịu phạt, hoặc bấm Rewind.",
+    unstagePoison:
+      "Staging Area có file nhiễm độc. Gỡ nó ra trước, nếu không cả commit sẽ vô hiệu và phản đòn.",
+    unstageTrash: "Staging Area lẫn file rác, làm giảm 50% hiệu lực commit. Gỡ nó ra trước.",
     pairBuff: "File cường hóa nhân đôi sát thương của 1 vũ khí mạnh nhất trong CÙNG commit. Stage chung chúng.",
     addShield: "Kẻ địch sắp tấn công. Dùng đủ 3 Energy để add, commit rồi push một file Giáp. Push xong là hết lượt.",
     addHeal: "Máu đang thấp. Dùng file hồi máu.",
@@ -171,15 +177,31 @@ export const strings = {
   map: {
     menu: "Menu",
     chapter: "Chương 1: Vùng Đất Commit",
-    kinds: { mob: "Quái nhỏ", side: "Nhiệm vụ phụ", boss: "Boss" },
+    kinds: { mob: "Quái nhỏ", side: "Nhiệm vụ phụ", rest: "Trạm nghỉ", elite: "Tiểu Boss", boss: "Boss" },
     locked: "Chưa mở khóa",
     unlocked: "Sẵn sàng",
     completed: "Đã hoàn thành",
-    lockedHint: (title: string) => `Hoàn thành "${title}" để mở khóa.`,
+    lockedHint: (titles: string[]) => `Hoàn thành "${titles.join('" hoặc "')}" để mở khóa.`,
     practice: "Lệnh luyện tập",
     enter: "VÀO TRẬN",
     replay: "ĐÁNH LẠI",
     start: "BẮT ĐẦU",
+    enterRest: "VÀO TRẠM",
+    restUsed: "ĐÃ DÙNG",
+  },
+
+  forge: {
+    intro: "Chọn một. Lựa chọn giữ nguyên đến hết Chương 1.",
+    stashTitle: "Nghỉ ngơi",
+    stashCommand: "git stash",
+    stashLore: "Cất việc dang dở sang một bên và thở một chút.",
+    heal: (from: number, to: number, max: number) => `Hồi máu: ${from} → ${to} / ${max} HP`,
+    vitality: (from: number, to: number) => `Máu đang đầy: Max HP ${from} → ${to}`,
+    rebaseTitle: "Rèn bàn phím",
+    rebaseCommand: "git rebase",
+    rebaseLore: "Viết lại nền móng cho mọi đòn đánh sau này.",
+    attack: (from: number, to: number) => `ATK ${from} → ${to} cho mỗi file tấn công`,
+    later: "Để sau",
   },
 
   combat: {
@@ -196,6 +218,8 @@ export const strings = {
     hintFill: "Điền vào terminal",
     hintRun: "Chạy lệnh này",
     hero: "Vibe Coder",
+    enemyBlock: "Giáp của địch: chặn sát thương cho đến khi bị phá hết",
+    stagedIn: (n: number) => `+${n} STAGED`,
     nextIntent: "Lượt tới",
     recoil: "POISON RECOIL!",
     miss: "VÔ HIỆU",
@@ -253,10 +277,14 @@ export const strings = {
         : `${enemy} tấn công, bạn mất ${lost} HP.`,
     autoEnd: "git push kết thúc lượt. Energy còn lại bị bỏ.",
     enemyInject: (enemy: string, files: string) => `${enemy} thả vào Working Directory: ${files}`,
-    newTurn: (n: number, missed: number) =>
+    enemyStage: (enemy: string, files: string) =>
+      `${enemy} lén nhét vào Staging Area: ${files}. Kiểm tra trước khi commit!`,
+    enemyArmor: (enemy: string, n: number) => `${enemy} bồi thêm ${n} giáp.`,
+    armorHit: (n: number) => `Giáp địch chặn ${n}.`,
+    newTurn: (n: number, missed: number, block: number) =>
       missed
         ? `Lượt ${n}: Working Directory đầy, lỡ mất ${missed} file mới! Hãy dọn rác hoặc dùng bớt file.`
-        : `Lượt ${n}: 3 Energy mới, giáp về 0, có thêm file mới.`,
+        : `Lượt ${n}: 3 Energy mới, giáp về ${block}, có thêm file mới.`,
     won: (enemy: string) => `${enemy} đã bị hạ gục!`,
     lost: "Bạn đã gục ngã...",
   },
@@ -268,6 +296,7 @@ export const strings = {
     push: "Tung chiêu & Hết lượt",
     pushTitle: "Đẩy mọi commit đang chờ rồi kết thúc lượt ngay. Energy còn lại sẽ mất.",
     restore: "Dọn rác, độc",
+    unstage: "Gỡ khỏi Staging",
     pickTarget: "Chọn file · Esc",
     cost: (n: number) => `Tốn ${n} Energy`,
     /** Message the `git commit` card uses. */
@@ -281,7 +310,7 @@ export const strings = {
     loseBody:
       "Hãy nhìn Lượt tới của kẻ địch: dựng giáp trước đòn mạnh, và dọn file nhiễm độc trước khi nó lây lan.",
     chapterTitle: "HOÀN THÀNH CHƯƠNG 1",
-    chapterBody: "Bạn đã nắm vững vòng lặp add → commit → push và biết dọn repo bằng restore.",
+    chapterBody: "Bạn đã nắm vững vòng lặp add → commit → push, biết dọn repo bằng restore và gỡ file khỏi Staging bằng restore --staged.",
     toMap: "Về bản đồ",
     retry: "Thử lại",
     replay: "Chơi lại Chương 1",
@@ -306,14 +335,19 @@ export const strings = {
       ["git push", "Đẩy commit lên origin/main. Trong game: mọi commit đang chờ có hiệu lực, rồi hết lượt."],
       ["git restore <file>", "Bỏ thay đổi chưa stage của một file."],
       ["git restore .", "Bỏ mọi thay đổi chưa stage. Trong game: chỉ dọn rác và độc."],
+      ["git restore --staged <file>", "Gỡ một file khỏi Staging Area về Working Directory. Nội dung file giữ nguyên."],
+      ["git restore --staged .", "Gỡ mọi file khỏi Staging Area. Trong game: tốn 2 Energy."],
     ],
     rulesTitle: "Luật chiến đấu",
     rules: [
-      "Mỗi lượt có 3 Energy. status miễn phí; commit và push tốn 1; add và restore tốn 1 cho mỗi file.",
-      "File tấn công gây 15 sát thương, giáp chặn 12, hồi máu 10.",
+      "Mỗi lượt có 3 Energy. status miễn phí; commit và push tốn 1; add, restore và restore --staged tốn 1 cho mỗi file.",
+      "File tấn công gây 15 sát thương (cộng thêm nếu đã rèn bàn phím), giáp chặn 12, hồi máu 10.",
+      "Một số kẻ địch nhét thẳng file bẩn vào Staging Area. Gỡ ra bằng git restore --staged trước khi commit.",
+      "Giáp của kẻ địch chặn sát thương cho đến khi bị phá hết.",
+      "HP được giữ giữa các màn. Sau khi thắng, bạn còn ít nhất 60% Max HP. Chơi lại màn đã qua không làm đổi HP.",
       "Mỗi file cường hóa x2 sát thương cho 1 vũ khí mạnh nhất trong cùng commit, không cộng dồn lên một vũ khí.",
       "Atomic Commit: Staging Area chứa tối đa 3 file, nên hãy commit nhỏ và gọn.",
-      "Giáp chỉ có sau khi push và mất khi sang lượt mới.",
+      "Giáp chỉ có sau khi push và mất khi sang lượt mới (trừ phần do relic cấp).",
       "git push là đòn kết liễu lượt: Energy còn lại bị bỏ. Hãy add và commit trước, push sau cùng.",
       "Push từ 2 commit sạch trở lên cùng lúc: COMBO x1.5 sát thương và giáp.",
       "Khi qua lượt, mỗi file nhiễm độc còn trong Working Directory gây 10 sát thương xuyên giáp, và độc lây sang 1 file sạch.",

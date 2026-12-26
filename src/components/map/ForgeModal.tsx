@@ -1,0 +1,80 @@
+import { GitBranch, type LucideIcon, Package } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
+import { strings } from "@/data/strings";
+import {
+  type RestConfig,
+  applyForge,
+  forgeOutcome,
+} from "@/engine/combatEngine";
+import { currentSave, playerFor, useGameStore } from "@/store/gameStore";
+
+const t = strings.forge;
+
+/** The rest node: pick one of two upgrades, no fight. */
+export function ForgeModal({ node, onClose }: { node: RestConfig; onClose: () => void }) {
+  const player = playerFor(useGameStore(currentSave));
+  const chooseForge = useGameStore((s) => s.chooseForge);
+  const stash = forgeOutcome("stash", player);
+  const choose = (option: "stash" | "rebase") => {
+    chooseForge(node.id, option);
+    onClose();
+  };
+  const stashEffect =
+    stash.choice === "vitality"
+      ? t.vitality(player.maxHp, applyForge(player, "vitality").maxHp)
+      : t.heal(player.hp, player.maxHp - stash.missing, player.maxHp);
+
+  return (
+    <Modal title={node.title} titleClass="text-amber-300" onClose={onClose}>
+      <p className="mt-2 text-sm leading-6 text-slate-300">{t.intro}</p>
+      <div className="mt-4 grid grid-cols-2 gap-4">
+        <Option
+          Icon={Package}
+          title={t.stashTitle}
+          command={t.stashCommand}
+          lore={t.stashLore}
+          effect={stashEffect}
+          onClick={() => choose("stash")}
+        />
+        <Option
+          Icon={GitBranch}
+          title={t.rebaseTitle}
+          command={t.rebaseCommand}
+          lore={t.rebaseLore}
+          effect={t.attack(player.atk, applyForge(player, "rebase").atk)}
+          onClick={() => choose("rebase")}
+        />
+      </div>
+      <div className="mt-5 flex justify-end">
+        <Button onClick={onClose}>{t.later}</Button>
+      </div>
+    </Modal>
+  );
+}
+
+interface OptionProps {
+  Icon: LucideIcon;
+  title: string;
+  command: string;
+  lore: string;
+  /** What this choice does to the hero right now. */
+  effect: string;
+  onClick: () => void;
+}
+
+function Option({ Icon, title, command, lore, effect, onClick }: OptionProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex flex-col items-center gap-2 border-2 border-slate-700 bg-slate-800 p-4 text-center transition hover:-translate-y-1 hover:border-amber-400 hover:bg-slate-700"
+    >
+      <Icon className="size-8 text-amber-300" aria-hidden />
+      <span className="font-pixel text-2xl leading-6 text-slate-100">{title}</span>
+      <code className="bg-slate-950 px-1.5 text-xs leading-5 text-emerald-300">{command}</code>
+      <span className="text-xs leading-5 text-slate-400">{lore}</span>
+      <span className="text-sm font-bold leading-5 text-emerald-300">{effect}</span>
+    </button>
+  );
+}

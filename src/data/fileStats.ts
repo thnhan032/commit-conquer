@@ -10,9 +10,8 @@ import { strings } from "./strings";
 
 const t = strings.fileStat;
 
-const STATS: Record<FileStatus, string> = {
+const STATS: Record<Exclude<FileStatus, "weapon">, string> = {
   clean: t.clean,
-  weapon: t.weapon(BASE_ATK),
   shield: t.shield(SHIELD_BLOCK),
   buff: t.buff(BUFF_MULTIPLIER),
   heal: t.heal(HEAL_AMOUNT),
@@ -20,5 +19,6 @@ const STATS: Record<FileStatus, string> = {
   poisoned: t.poisoned(POISON_DAMAGE),
 };
 
-/** What a file does, as a short label such as `15 DMG`. */
-export const fileStat = (status: FileStatus) => STATS[status];
+/** What a file does, as a short label such as `15 DMG`. Weapons hit with the hero's `atk`. */
+export const fileStat = (status: FileStatus, atk = BASE_ATK) =>
+  status === "weapon" ? t.weapon(atk) : STATS[status];
