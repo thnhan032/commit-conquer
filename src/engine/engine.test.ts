@@ -14,6 +14,7 @@ import {
   missingAfterWin,
   resolveEndTurn,
   resolvePush,
+  WORKING_DIR_CAP,
 } from "./combatEngine";
 import { completeInput, executeCommand, tokenize } from "./commandParser";
 import {
@@ -23,6 +24,7 @@ import {
   dirtyFiles,
   isUseful,
   unpushedCommits,
+  roomLeft,
 } from "./gitSimulator";
 import { getHint } from "./hints";
 import { isUnlocked } from "@/store/gameStore";
@@ -352,6 +354,45 @@ describe("git restore --staged", () => {
   });
 });
 
+describe("a full Working Directory", () => {
+  const file = (name: string, status: "trash" | "weapon") => ({ name, status });
+  const logs = (n: number) => Array.from({ length: n }, (_, i) => file(`${i}.log`, "trash"));
+  const inject = (git: GitState, enemy: EncounterConfig) => {
+    const r = resolveEndTurn(createCombat(enemy, createPlayer()), git, enemy);
+    return { git: r.git, event: r.events.find((e) => e.type === "inject") };
+  };
+
+  it("takes only as many of the enemy's files as there is room for", () => {
+    const one = inject(createGitState(logs(5)), stage2);
+    expect(dirtyFiles(one.git)).toHaveLength(6);
+    expect(one.event).toMatchObject({ files: [{ name: "bug.ts" }], bounced: ["temp.log"] });
+    const none = inject(createGitState(logs(6)), stage2);
+    expect(dirtyFiles(none.git)).toHaveLength(6);
+    expect(none.event).toMatchObject({ files: [], bounced: ["bug.ts", "temp.log"] });
+  });
+
+  it("bounces what would spill over from a full Staging Area", () => {
+    const files = [...logs(3), file("a.ts", "weapon"), file("b.ts", "weapon"), file("c.ts", "weapon")];
+    const staged = run(createGitState(files), "git add a.ts b.ts c.ts").git;
+    const full = { ...staged, workingDir: createGitState(logs(6)).workingDir };
+    const { git, event } = inject(full, mimic);
+    expect(git.stagingArea).toHaveLength(3);
+    expect(dirtyFiles(git)).toHaveLength(6);
+    expect(event).toMatchObject({ files: [], staged: [], bounced: ["junk.tmp"] });
+  });
+
+  it("refuses to unstage until something makes room", () => {
+    const staged = run(createGitState([file("a.ts", "weapon")]), "git add a.ts").git;
+    const full = { ...staged, workingDir: createGitState(logs(6)).workingDir };
+    expect(error(full, "git restore --staged a.ts")).toContain("đầy");
+    const { git } = run(full, "git restore 0.log", "git restore --staged a.ts");
+    expect(dirtyFiles(git)).toHaveLength(6);
+    // A relic that enlarges the directory is respected.
+    const rules = { chapter: 2, branchCost: 1, workingDirCap: 7 };
+    expect(executeCommand(full, "git restore --staged a.ts", undefined, undefined, rules).ok).toBe(true);
+  });
+});
+
 describe("chapter 1 mechanics", () => {
   const hero = createPlayer();
   const withRelics = [mimic, golem].reduce((p, e) => applyReward(p, e.reward), hero);
@@ -469,8 +510,11 @@ describe("chapter balance", () => {
   });
 
   it.each(ROUTES)("never cleaning never wins: $branch, $option (cli: $cli)", ({ branch, option, cli }) => {
-    const blind: Bot = (git, combat) =>
-      hints(cli)({ ...git, workingDir: git.workingDir.filter(isUseful) }, combat);
+    const blind: Bot = (git, combat) => {
+      const command = hints(cli)({ ...git, workingDir: git.workingDir.filter(isUseful) }, combat);
+      const refused = command.startsWith("git restore --staged") && !roomLeft(git, WORKING_DIR_CAP);
+      return refused ? 'git commit -m "x"' : command;
+    };
     const last = playRoute(branch, option, blind, cli).at(-1)!;
     expect(last.status).toBe("lost");
   });

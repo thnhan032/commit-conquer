@@ -25,6 +25,7 @@ import {
   resolveCommand,
   resolveEndTurn,
   startBranches,
+  workingDirCap,
 } from "@/engine/combatEngine";
 import { type CommandRules, type OutputLine, executeCommand } from "@/engine/commandParser";
 import {
@@ -491,8 +492,12 @@ function present(
       };
     }
     case "inject": {
-      const { files, staged } = event;
+      const { files, staged, bounced } = event;
       const list = (all: GameFile[]) => all.map((f) => f.name).join(", ");
+      const arrived = staged.length
+        ? t("terminal.enemyStage", { enemy, files: list(staged) })
+        : files.length && t("terminal.enemyInject", { enemy, files: list(files) });
+      const stopped = bounced.length && t("terminal.injectBounced", { enemy, files: bounced.join(", ") });
       return {
         windup: { hero: "idle", enemy: "attack" },
         impact: {
@@ -504,17 +509,14 @@ function present(
               target: "enemy",
               text: staged.length
                 ? t("combat.stagedIn", { n: staged.length })
-                : t("combat.injected", { n: files.length }),
+                : files.length
+                  ? t("combat.injected", { n: files.length })
+                  : t("combat.noRoom"),
               tone: "file",
             },
           ],
         },
-        line: {
-          text: staged.length
-            ? t("terminal.enemyStage", { enemy, files: list(staged) })
-            : t("terminal.enemyInject", { enemy, files: list(files) }),
-          tone: "hint",
-        },
+        line: { text: [arrived, stopped].filter(Boolean).join(" "), tone: "hint" },
       };
     }
     case "curse":
@@ -990,6 +992,7 @@ export const commandRules = (battle: Battle): CommandRules => ({
   chapter: battle.chapter,
   branchCost: branchCost(battle.combat.player),
   freeStash: hasFreeStash(battle.combat.player),
+  workingDirCap: workingDirCap(battle.combat.player),
 });
 
 /** Totals across every chapter and both modes, for the certificate. */

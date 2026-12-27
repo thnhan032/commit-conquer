@@ -65,6 +65,15 @@ describe("git stash", () => {
     expect(corruptWorkingDir(git).files).toEqual([]);
   });
 
+  it("pops only what fits and keeps the rest in the vault", () => {
+    const stashed = run(repo(), "git stash").git;
+    const logs = (n: number) => createGitState(Array.from({ length: n }, (_, i) => spec(`${i}.log`, "trash")));
+    const { git } = run({ ...stashed, workingDir: logs(5).workingDir }, "git stash pop");
+    expect(git.workingDir).toHaveLength(6);
+    expect(names(stashedFiles(git))).toEqual(["b.ts"]);
+    expect(error({ ...stashed, workingDir: logs(6).workingDir }, "git stash pop")).toContain("đầy");
+  });
+
   it("pops them back with +5 ATK on weapons committed that same turn", () => {
     const wisp = encounter("time-wisp");
     // An enemy that only attacks, so the files stay as they are.

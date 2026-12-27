@@ -3,12 +3,12 @@ import {
   type FileSpec,
   type GameFile,
   type GitState,
-  dirtyFiles,
   injectFiles,
   injectStaged,
   isCleanCommit,
   isMerge,
   MAIN,
+  roomLeft,
   spreadPoison,
   wipeWorkingDir,
 } from "./gitSimulator";
@@ -30,7 +30,7 @@ export const POISON_DAMAGE = 10;
 /** Clean commits needed in one push for a combo, and what it multiplies. */
 export const COMBO_COMMITS = 2;
 export const COMBO_MULTIPLIER = 1.5;
-/** New files are only drawn up to this many changes in total, trash and poison included. */
+/** The most changes the Working Directory holds, trash and poison included. Nothing gets past it. */
 export const WORKING_DIR_CAP = 6;
 /** Files one commit can hold. Small commits are the point: one idea each. */
 export const STAGING_CAP = 3;
@@ -245,7 +245,8 @@ export type CombatEvent = {
   | { type: "recoil"; commit: Commit; amount: number }
   | { type: "poison"; files: GameFile[]; amount: number; infected?: GameFile; git: GitState }
   | { type: "enemyAttack"; amount: number; blocked: number; pierce: boolean }
-  | { type: "inject"; files: GameFile[]; staged: GameFile[]; git: GitState }
+  /** `bounced` names the files the enemy could not fit in. */
+  | { type: "inject"; files: GameFile[]; staged: GameFile[]; bounced: string[]; git: GitState }
   | { type: "curse"; amount: number; stacks: number }
   | { type: "corrupt"; files: GameFile[]; git: GitState }
   /** `commit` is missing when the curse has to wait for the next one. */
@@ -681,19 +682,24 @@ export function resolveEndTurn(
       git = forced.git;
       events.push({ type: "forced", commit: forced.commit, git, playerHp, enemyHp, block, enemyBlock });
     } else {
+      // What fits neither in Staging nor in the Working Directory bounces off.
+      const staging = action.type === "inject_staged" ? STAGING_CAP - git.stagingArea.length : 0;
+      const room = Math.max(0, staging) + roomLeft(git, workingDirCap(combat.player));
+      const fits = action.files.slice(0, room);
+      const bounced = action.files.slice(room).map((f) => f.name);
       const injected =
         action.type === "inject_staged"
-          ? injectStaged(git, action.files, STAGING_CAP)
-          : { ...injectFiles(git, action.files), staged: [] };
+          ? injectStaged(git, fits, STAGING_CAP)
+          : { ...injectFiles(git, fits), staged: [] };
       git = injected.git;
       const { added: files, staged } = injected;
-      events.push({ type: "inject", files, staged, git, playerHp, enemyHp, block, enemyBlock });
+      events.push({ type: "inject", files, staged, bounced, git, playerHp, enemyHp, block, enemyBlock });
     }
   }
 
   const { supply } = encounter;
   const draw = supply[(combat.turn - 1) % supply.length];
-  const drawn = draw.slice(0, Math.max(0, workingDirCap(combat.player) - dirtyFiles(git).length));
+  const drawn = draw.slice(0, roomLeft(git, workingDirCap(combat.player)));
   git = clearBoosts(injectFiles(git, drawn).git);
 
   const next = withTotals(combat, {

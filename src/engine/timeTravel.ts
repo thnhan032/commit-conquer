@@ -39,20 +39,28 @@ export function stashPush(git: GitState): { git: GitState; files: GameFile[] } {
   };
 }
 
-/** Bring back the latest stash entry into the Working Directory, weapons sharpened. */
-export function stashPop(git: GitState): { git: GitState; files: GameFile[] } {
+/**
+ * Bring back the latest stash entry into the Working Directory, weapons sharpened.
+ * Only `room` files come back; the rest stay in the vault.
+ */
+export function stashPop(
+  git: GitState,
+  room = Number.POSITIVE_INFINITY,
+): { git: GitState; files: GameFile[]; left: GameFile[] } {
   const stash = git.stash ?? [];
   const entry = stash.at(-1);
-  if (!entry) return { git, files: [] };
-  const files = entry.map((f) => (f.status === "weapon" ? { ...f, boost: POP_BONUS } : f));
+  if (!entry || !room) return { git, files: [], left: entry ?? [] };
+  const left = entry.slice(room);
+  const files = entry.slice(0, room).map((f) => (f.status === "weapon" ? { ...f, boost: POP_BONUS } : f));
   const names = new Set(files.map((f) => f.name));
   return {
     files,
+    left,
     git: {
       ...git,
       // A returning file replaces its unchanged, tracked copy.
       workingDir: [...git.workingDir.filter((f) => f.status !== "clean" || !names.has(f.name)), ...files],
-      stash: stash.slice(0, -1),
+      stash: left.length ? [...stash.slice(0, -1), left] : stash.slice(0, -1),
     },
   };
 }
