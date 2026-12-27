@@ -4,6 +4,7 @@ import {
   CherryIcon,
   CloudDownload,
   CloudUpload,
+  GitBranch,
   GitBranchPlus,
   GitCommitHorizontal,
   GitMerge,
@@ -34,11 +35,12 @@ import { TEAMMATE_BRANCH, isDiverged, pickableCommit } from "@/engine/remote";
 import { activeCurses } from "@/engine/timeTravel";
 import { type Battle, type LogLine, type TargetVerb, commandRules, useGameStore } from "@/store/gameStore";
 
-type CardId = GitVerb | BranchVerb | TimeVerb | RemoteVerb | "unstage";
+type CardId = GitVerb | BranchVerb | TimeVerb | RemoteVerb | "unstage" | "switchMain";
 
 const CARDS: Record<CardId, { Icon: LucideIcon; color: string; cost: number; command: string }> = {
   status: { Icon: Search, color: "text-sky-300", cost: 0, command: "git status" },
   switch: { Icon: GitBranchPlus, color: "text-cyan-300", cost: 1, command: "git switch -c" },
+  switchMain: { Icon: GitBranch, color: "text-cyan-300", cost: 0, command: "git switch main" },
   merge: { Icon: GitMerge, color: "text-violet-300", cost: 1, command: "git merge" },
   add: { Icon: Plus, color: "text-emerald-300", cost: 1, command: "git add" },
   commit: { Icon: GitCommitHorizontal, color: "text-amber-300", cost: 1, command: "git commit" },
@@ -55,7 +57,17 @@ const CARDS: Record<CardId, { Icon: LucideIcon; color: string; cost: number; com
 };
 /** In the order they are dealt. */
 const DECK: CardId[] = ["status", "add", "commit", "push", "restore", "unstage"];
-const BRANCH_DECK: CardId[] = ["status", "switch", "add", "commit", "merge", "push", "restore", "unstage"];
+const BRANCH_DECK: CardId[] = [
+  "status",
+  "switch",
+  "add",
+  "commit",
+  "switchMain",
+  "merge",
+  "push",
+  "restore",
+  "unstage",
+];
 /** Dealt as a second row from Chapter 3. */
 const TIME_DECK: CardId[] = ["stash", "pop", "reset", "revert"];
 /** Names the `git switch -c` card hands out, in order. */
@@ -120,7 +132,6 @@ function ActionCards({ battle }: { battle: Battle }) {
   const branching = canBranch(rules);
   const timeTravel = canTimeTravel(rules);
   const topRow: CardId[] = [...(branching ? BRANCH_DECK : DECK), ...(git.unlocked ?? [])];
-  const deck = [...topRow, ...(timeTravel ? TIME_DECK : [])];
   const { targeting, runCommand, toggleTargeting, cancelTargeting } = useGameStore();
 
   useEffect(() => {
@@ -136,6 +147,7 @@ function ActionCards({ battle }: { battle: Battle }) {
     const curse = activeCurses(git).at(-1);
     const commands: Partial<Record<CardId, string>> = {
       switch: `git switch -c ${nextBranch(git)}`,
+      switchMain: `git switch ${MAIN}`,
       merge: `git merge ${mergeTarget(git)}`,
       commit: `git commit -m "${t("cards.commitMessage")}"`,
       pop: "git stash pop",
@@ -147,113 +159,123 @@ function ActionCards({ battle }: { battle: Battle }) {
     void runCommand(commands[verb] ?? `git ${verb}`);
   };
 
+  const renderCard = (verb: CardId) => {
+    const { Icon, color, command } = CARDS[verb];
+    const cost =
+      verb === "switch"
+        ? branchCost(combat.player)
+        : verb === "stash" && hasFreeStash(combat.player)
+          ? 0
+          : CARDS[verb].cost;
+    const timeCard = TIME_DECK.includes(verb);
+    // Nine to a flat row leaves room for the command only; its note moves to the tooltip.
+    const tight = timeTravel && !timeCard;
+    /** Committing right now would recoil off the locked main. */
+    const risky = verb === "commit" && combat.lockedTurns > 0 && git.HEAD === MAIN;
+    /** Nothing to do: main is already checked out. */
+    const idle = verb === "switchMain" && git.HEAD === MAIN;
+    const label = risky
+      ? t("cards.lockedMain")
+      : verb === "switch"
+        ? t("cards.switch", { branch: nextBranch(git) })
+        : verb === "merge"
+          ? t("cards.merge", { branch: mergeTarget(git) })
+          : t(`cards.${verb}`);
+    const active = targeting === verb;
+    return (
+      <button
+        key={verb}
+        type="button"
+        disabled={disabled}
+        aria-pressed={needsFile(verb) ? active : undefined}
+        onClick={() => play(verb)}
+        className={`relative flex min-h-0 min-w-0 items-center justify-center border-2 px-1 transition disabled:cursor-not-allowed disabled:opacity-50 ${
+          !timeTravel
+            ? "flex-col gap-1"
+            : timeCard
+              ? "gap-2"
+              : "flex-col pt-4 2xl:flex-row 2xl:gap-2 2xl:pt-0"
+        } ${
+          cost > energy || idle ? "opacity-50" : ""
+        } ${
+          active || (!disabled && isCalling(verb, git))
+            ? "-translate-y-1 animate-glow border-amber-400 bg-slate-700"
+            : `bg-slate-800 enabled:hover:-translate-y-1 enabled:hover:bg-slate-700 ${
+                // Amber marks the card that ends the turn.
+                risky
+                  ? "border-red-500 enabled:hover:border-red-300"
+                  : verb === "push"
+                    ? "border-amber-600 enabled:hover:border-amber-400"
+                    : "border-slate-700 enabled:hover:border-slate-400"
+              }`
+        }`}
+        title={verb === "push" ? t("cards.pushTitle") : tight ? label : undefined}
+      >
+        <span
+          title={t("cards.cost", { n: cost })}
+          className={`absolute flex items-center gap-0.5 rounded-full px-1.5 text-xs font-bold ${
+            timeTravel ? "left-1 top-1 leading-4" : "left-1.5 top-1.5 leading-5"
+          } ${cost ? "bg-amber-500 text-slate-950" : "bg-slate-700 text-slate-300"}`}
+        >
+          <Zap className="size-3 fill-current" aria-label={t("combat.energy")} />
+          {cost}
+        </span>
+        <Icon
+          className={`shrink-0 ${
+            !timeTravel ? "size-7" : timeCard ? "ml-7 size-5" : "size-5 max-2xl:hidden 2xl:ml-7"
+          } ${color}`}
+          aria-hidden
+        />
+        <span
+          className={`flex min-w-0 flex-col ${
+            !timeTravel ? "items-center gap-1" : timeCard ? "items-start" : "items-center 2xl:items-start"
+          }`}
+        >
+          <span
+            className={`text-center text-sm font-bold leading-4 text-slate-100 ${tight ? "max-2xl:text-xs" : ""}`}
+          >
+            {/* Keeps a flag such as --staged in one piece when the name wraps. */}
+            {command.split(" ").map((word, i) => (
+              <Fragment key={word}>
+                {i > 0 && " "}
+                <span className="whitespace-nowrap">{word}</span>
+              </Fragment>
+            ))}
+          </span>
+          <span
+            className={`max-w-full text-center text-xs leading-4 ${
+              active ? "text-amber-300" : risky ? "text-red-300" : "text-slate-400"
+            } ${tight && !active ? "hidden" : ""}`}
+          >
+            {active ? t("cards.pickTarget") : label}
+          </span>
+        </span>
+      </button>
+    );
+  };
+
   return (
     <div
       className={`grid min-h-0 flex-1 gap-2 bg-zinc-900 px-4 ${
-        // Two rows: eight cards above the four time cards, so each row has to be flatter.
+        // Two rows: the everyday cards above the four time cards, so each row has to be flatter.
         timeTravel ? "grid-rows-2 py-2" : "py-3"
       }`}
       style={{ gridTemplateColumns: `repeat(${topRow.length}, minmax(0, 1fr)) minmax(96px, 0.8fr)` }}
     >
-      {deck.map((verb) => {
-        const { Icon, color, command } = CARDS[verb];
-        const cost =
-          verb === "switch"
-            ? branchCost(combat.player)
-            : verb === "stash" && hasFreeStash(combat.player)
-              ? 0
-              : CARDS[verb].cost;
-        const timeCard = TIME_DECK.includes(verb);
-        // Eight to a flat row leaves room for the command only; its note moves to the tooltip.
-        const tight = timeTravel && !timeCard;
-        /** Committing right now would recoil off the locked main. */
-        const risky = verb === "commit" && combat.lockedTurns > 0 && git.HEAD === MAIN;
-        const label = risky
-          ? t("cards.lockedMain")
-          : verb === "switch"
-            ? t("cards.switch", { branch: nextBranch(git) })
-            : verb === "merge"
-              ? t("cards.merge", { branch: mergeTarget(git) })
-              : t(`cards.${verb}`);
-        const active = targeting === verb;
-        return (
-          <button
-            key={verb}
-            type="button"
-            disabled={disabled}
-            aria-pressed={needsFile(verb) ? active : undefined}
-            onClick={() => play(verb)}
-            className={`relative flex min-h-0 min-w-0 items-center justify-center border-2 px-1 transition disabled:cursor-not-allowed disabled:opacity-50 ${
-              !timeTravel
-                ? "flex-col gap-1"
-                : timeCard
-                  ? "col-span-2 gap-2"
-                  : "flex-col pt-4 2xl:flex-row 2xl:gap-2 2xl:pt-0"
-            } ${
-              cost > energy ? "opacity-50" : ""
-            } ${
-              active || (!disabled && isCalling(verb, git))
-                ? "-translate-y-1 animate-glow border-amber-400 bg-slate-700"
-                : `bg-slate-800 enabled:hover:-translate-y-1 enabled:hover:bg-slate-700 ${
-                    // Amber marks the card that ends the turn.
-                    risky
-                      ? "border-red-500 enabled:hover:border-red-300"
-                      : verb === "push"
-                        ? "border-amber-600 enabled:hover:border-amber-400"
-                      : "border-slate-700 enabled:hover:border-slate-400"
-                  }`
-            }`}
-            title={verb === "push" ? t("cards.pushTitle") : tight ? label : undefined}
-          >
-            <span
-              title={t("cards.cost", { n: cost })}
-              className={`absolute flex items-center gap-0.5 rounded-full px-1.5 text-xs font-bold ${
-                timeTravel ? "left-1 top-1 leading-4" : "left-1.5 top-1.5 leading-5"
-              } ${
-                cost ? "bg-amber-500 text-slate-950" : "bg-slate-700 text-slate-300"
-              }`}
-            >
-              <Zap className="size-3 fill-current" aria-label={t("combat.energy")} />
-              {cost}
-            </span>
-            <Icon
-              className={`shrink-0 ${
-                !timeTravel ? "size-7" : timeCard ? "ml-7 size-5" : "size-5 max-2xl:hidden 2xl:ml-7"
-              } ${color}`}
-              aria-hidden
-            />
-            <span
-              className={`flex min-w-0 flex-col ${
-                !timeTravel ? "items-center gap-1" : timeCard ? "items-start" : "items-center 2xl:items-start"
-              }`}
-            >
-              <span className="text-center text-sm font-bold leading-4 text-slate-100">
-                {/* Keeps a flag such as --staged in one piece when the name wraps. */}
-                {command.split(" ").map((word, i) => (
-                  <Fragment key={word}>
-                    {i > 0 && " "}
-                    <span className="whitespace-nowrap">{word}</span>
-                  </Fragment>
-                ))}
-              </span>
-              <span
-                className={`max-w-full text-center text-xs leading-4 ${
-                  active ? "text-amber-300" : risky ? "text-red-300" : "text-slate-400"
-                } ${tight && !active ? "hidden" : ""}`}
-              >
-                {active ? t("cards.pickTarget") : label}
-              </span>
-            </span>
-          </button>
-        );
-      })}
+      {topRow.map(renderCard)}
+      {timeTravel && (
+        <div className="grid min-h-0 grid-cols-4 gap-2" style={{ gridColumn: `1 / span ${topRow.length}` }}>
+          {TIME_DECK.map(renderCard)}
+        </div>
+      )}
       <button
         type="button"
         disabled={disabled}
         title={t("combat.endTurnTitle")}
         onClick={() => void runCommand("end")}
+        style={timeTravel ? { gridColumnStart: topRow.length + 1 } : undefined}
         className={`border-2 border-emerald-400 bg-emerald-500 px-2 font-pixel text-3xl leading-7 text-slate-950 transition enabled:hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50 ${
-          timeTravel ? "col-start-9 row-span-2 row-start-1" : ""
+          timeTravel ? "row-span-2 row-start-1" : ""
         } ${
           energy < 1 && !disabled ? "animate-target" : ""
         }`}

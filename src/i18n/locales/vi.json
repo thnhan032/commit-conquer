@@ -467,6 +467,7 @@
     "revert": "Đảo lời nguyền",
     "lockedMain": "main khóa: -15 HP",
     "switch": "Tạo nhánh {{branch}}",
+    "switchMain": "Về nhánh chính",
     "merge": "Gộp {{branch}} vào main",
     "pickTarget": "Chọn file · Esc",
     "cost": "Tốn {{n}} Energy",
