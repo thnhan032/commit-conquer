@@ -18,6 +18,7 @@ import {
   relicName,
   rewardLabel,
 } from "./content";
+import { glossary, splitTerms } from "./glossary";
 import i18n, { DEFAULT_LOCALE, LOCALES, resources } from ".";
 
 afterEach(async () => {
@@ -86,6 +87,25 @@ describe("translations", () => {
     expect(committed.lines[0].text).toContain("x (1 file)");
     expect(executeCommand(git, "ls").lines[0].text).toBe('"ls" is not a Git command.');
     expect(fileStat("shield")).toBe("12 Block");
+  });
+
+  it.each(LOCALES)("explains every glossary spelling in %s", async (locale) => {
+    await i18n.changeLanguage(locale);
+    for (const [, { term, words }] of glossary()) {
+      for (const word of words.split("|")) {
+        expect(splitTerms(`(${word})`)[1].term?.name, word).toBe(term);
+      }
+    }
+  });
+
+  it("underlines a term once, and leaves commands, paths and file names alone", async () => {
+    await i18n.changeLanguage("en");
+    const marked = (sentence: string) => splitTerms(sentence).flatMap((s) => (s.term ? [s.text] : []));
+    expect(marked("Push to origin/main, then fix main. Keep main.")).toEqual(["origin/main", "main"]);
+    expect(marked("git commit bug.ts on teammate/fix, in a Force-Push fight")).toEqual(["Force-Push"]);
+    expect(marked("One bug.")).toEqual(["bug"]);
+    const sentence = "A repo with a bug in Production.";
+    expect(splitTerms(sentence).map((s) => s.text).join("")).toBe(sentence);
   });
 
   it("asks only for keys that exist", () => {

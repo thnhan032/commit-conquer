@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Commit & Conquer",
-    "description": "A turn-based RPG that teaches Git to vibe coders"
+    "description": "A turn-based RPG that teaches Git to high school students and to people from other fields who want to build their own product"
   },
   "fileStat": {
     "clean": "clean",
@@ -330,7 +330,7 @@
     "hintMore": "Show the command",
     "hintFill": "Put it in the terminal",
     "hintRun": "Run this command",
-    "hero": "Vibe Coder",
+    "hero": "Coder",
     "enemyBlock": "Enemy armor: absorbs damage until it is broken",
     "stagedIn": "+{{n}} STAGED",
     "mergeBurst": "MERGE BURST!",
@@ -417,7 +417,7 @@
     "rebasedWaiting": "Combo x2.0: needs 2 clean commits"
   },
   "terminal": {
-    "prompt": "vibe-coder@{{branch}} $",
+    "prompt": "coder@{{branch}} $",
     "label": "Git terminal",
     "placeholder": "type a git command, or end to finish the turn. Tab completes, ↑↓ history",
     "waiting": "resolving the turn...",
@@ -638,7 +638,105 @@
       "pull and rebase both clear Remote Diverged: pull gives 8 block, rebase raises the next push's Combo from x1.5 to x2.0 (pushing a single commit wastes it).",
       "A cherry-picked commit has already taken effect; pushing it does nothing more.",
       "Push lock: no push for one turn, committing still works."
-    ]
+    ],
+    "glossaryTitle": "Words to know"
+  },
+  "glossary": {
+    "repo": {
+      "term": "Repo",
+      "words": "repo|Repo|repository",
+      "meaning": "Short for repository: your project folder together with its whole Git history."
+    },
+    "workingDirectory": {
+      "term": "Working Directory",
+      "words": "Working Directory",
+      "meaning": "The files you are editing right now, before Git has saved the changes."
+    },
+    "stagingArea": {
+      "term": "Staging Area",
+      "words": "Staging Area",
+      "meaning": "The waiting area for changes you have picked for your next commit."
+    },
+    "commit": {
+      "term": "Commit",
+      "words": "commit|commits|Commit|Commits",
+      "meaning": "A saved snapshot of your changes, with a message saying what you did."
+    },
+    "branch": {
+      "term": "Branch",
+      "words": "branch|branches",
+      "meaning": "A separate line of work, so you can try something without touching the main code."
+    },
+    "main": {
+      "term": "main",
+      "words": "main",
+      "meaning": "The main branch of a project: the version everyone treats as the real one."
+    },
+    "originMain": {
+      "term": "origin/main",
+      "words": "origin/main",
+      "meaning": "The main branch on the shared server (for example GitHub), as your machine last saw it."
+    },
+    "head": {
+      "term": "HEAD",
+      "words": "HEAD~1|HEAD",
+      "meaning": "The commit you are standing on. HEAD~1 is the one just before it."
+    },
+    "conflict": {
+      "term": "Conflict",
+      "words": "conflict|conflicts|Conflict",
+      "meaning": "Two branches changed the same lines, so Git asks you to choose what to keep."
+    },
+    "bug": {
+      "term": "Bug",
+      "words": "bug|bugs",
+      "meaning": "A mistake in code that makes a program behave wrongly."
+    },
+    "hotfix": {
+      "term": "Hotfix",
+      "words": "hotfix",
+      "meaning": "A quick fix for an urgent bug."
+    },
+    "stagingServer": {
+      "term": "Staging server",
+      "words": "staging server",
+      "meaning": "A practice copy of the real website, used for testing. It is not the Staging Area of Git."
+    },
+    "production": {
+      "term": "Production",
+      "words": "Production|Prod",
+      "meaning": "The live version that real users are using. Often shortened to Prod."
+    },
+    "deploy": {
+      "term": "Deploy",
+      "words": "deploy|Deploy",
+      "meaning": "To put a new version of your product online so people can use it."
+    },
+    "forcePush": {
+      "term": "Force push",
+      "words": "force push|force-push|Force-push|Force-Push",
+      "meaning": "git push --force: overwrites the history on the server, and can erase other people's work."
+    },
+    "cicd": {
+      "term": "CI/CD",
+      "words": "CI/CD",
+      "meaning": "Tools that test and deploy your code automatically after you push."
+    },
+    "lgtm": {
+      "term": "LGTM",
+      "words": "LGTM",
+      "meaning": "\"Looks good to me\": what a teammate writes to approve your code."
+    },
+    "techDebt": {
+      "term": "Tech debt",
+      "words": "tech debt|Tech debt",
+      "meaning": "Shortcuts taken to finish faster, which make later changes harder."
+    },
+    "terminal": {
+      "term": "Terminal",
+      "words": "terminal|Terminal",
+      "meaning": "A window where you control the computer by typing commands."
+    }
   },
   "reward": {
     "maxHp": "+{{amount}} Max HP",
@@ -777,7 +875,7 @@
     "staging-deploy": {
       "title": "Staging Deploy Stop",
       "subtitle": "Pick one before Prod",
-      "briefing": "Staging is green. Before going to Production you can pick only one: rest to recover, or reforge your weapons.",
+      "briefing": "Everything works on the staging server. Before going to Production you can pick only one: rest to recover, or reforge your weapons.",
       "reward": "Heal 60% HP or +{{atk}} ATK"
     },
     "force-push-titan": {

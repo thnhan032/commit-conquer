@@ -1,5 +1,6 @@
 import { chapterById } from "@/data/chapters";
 import { useTranslation } from "react-i18next";
+import { glossary } from "@/i18n/glossary";
 import { canBranch, canTimeTravel } from "@/engine/commandParser";
 import { Button } from "./Button";
 import { Modal } from "./Modal";
@@ -48,6 +49,15 @@ export function CheatsheetModal({ chapter, onClose }: { chapter: number; onClose
         {branching && ` ${t("cheatsheet.branchRealGit")}`}
         {timeTravel && ` ${t("cheatsheet.timeRealGit")}`}
       </p>
+      <h3 className="mt-3 font-pixel text-2xl text-amber-300">{t("cheatsheet.glossaryTitle")}</h3>
+      <dl className="mt-1 columns-2 gap-8 text-[13px] leading-[18px]">
+        {glossary().map(([id, { term, meaning }]) => (
+          <div key={id} className="mb-1 break-inside-avoid">
+            <dt className="inline text-sky-300">{term}: </dt>
+            <dd className="inline text-slate-300">{meaning}</dd>
+          </div>
+        ))}
+      </dl>
       <div className="mt-3 flex justify-end">
         <Button onClick={onClose}>{t("common.close")}</Button>
       </div>

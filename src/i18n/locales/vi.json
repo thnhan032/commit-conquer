@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Commit & Conquer",
-    "description": "Game RPG theo lượt dạy Git cho vibe coder"
+    "description": "Game RPG theo lượt dạy Git cho học sinh THPT và người trái ngành muốn tự làm sản phẩm"
   },
   "fileStat": {
     "clean": "sạch",
@@ -320,7 +320,7 @@
     "hintMore": "Xem lệnh cụ thể",
     "hintFill": "Điền vào terminal",
     "hintRun": "Chạy lệnh này",
-    "hero": "Vibe Coder",
+    "hero": "Coder",
     "enemyBlock": "Giáp của địch: chặn sát thương cho đến khi bị phá hết",
     "stagedIn": "+{{n}} STAGED",
     "mergeBurst": "MERGE BURST!",
@@ -403,7 +403,7 @@
     "rebasedWaiting": "Combo x2.0: cần 2 commit sạch"
   },
   "terminal": {
-    "prompt": "vibe-coder@{{branch}} $",
+    "prompt": "coder@{{branch}} $",
     "label": "Terminal Git",
     "placeholder": "gõ lệnh git, hoặc end để qua lượt. Tab tự điền, ↑↓ lịch sử",
     "waiting": "đang xử lý lượt đấu...",
@@ -622,7 +622,105 @@
       "pull và rebase đều gỡ Remote Diverged: pull cho 8 Giáp, rebase tăng Combo của lần push kế tiếp từ x1.5 lên x2.0 (push lẻ 1 commit là mất).",
       "Commit đã cherry-pick đã có hiệu lực, push nó không gây thêm gì.",
       "Khóa push: một lượt không push được, vẫn commit bình thường."
-    ]
+    ],
+    "glossaryTitle": "Từ cần biết"
+  },
+  "glossary": {
+    "repo": {
+      "term": "Repo",
+      "words": "repo|Repo|repository",
+      "meaning": "Viết tắt của repository: thư mục dự án cùng toàn bộ lịch sử Git của nó."
+    },
+    "workingDirectory": {
+      "term": "Working Directory",
+      "words": "Working Directory",
+      "meaning": "Các file bạn đang sửa, khi Git chưa lưu lại thay đổi."
+    },
+    "stagingArea": {
+      "term": "Staging Area",
+      "words": "Staging Area",
+      "meaning": "Nơi chờ của những thay đổi bạn đã chọn cho commit tiếp theo."
+    },
+    "commit": {
+      "term": "Commit",
+      "words": "commit|Commit",
+      "meaning": "Một bản lưu các thay đổi, kèm lời nhắn mô tả bạn đã làm gì."
+    },
+    "branch": {
+      "term": "Branch",
+      "words": "nhánh|Nhánh",
+      "meaning": "Một hướng làm việc riêng, để thử nghiệm mà không đụng tới code chính."
+    },
+    "main": {
+      "term": "main",
+      "words": "main",
+      "meaning": "Nhánh chính của dự án: phiên bản mà mọi người coi là bản thật."
+    },
+    "originMain": {
+      "term": "origin/main",
+      "words": "origin/main",
+      "meaning": "Nhánh main trên máy chủ chung (ví dụ GitHub), theo lần gần nhất máy bạn thấy."
+    },
+    "head": {
+      "term": "HEAD",
+      "words": "HEAD~1|HEAD",
+      "meaning": "Commit bạn đang đứng. HEAD~1 là commit ngay trước đó."
+    },
+    "conflict": {
+      "term": "Conflict",
+      "words": "conflict|Conflict",
+      "meaning": "Hai nhánh cùng sửa một chỗ, nên Git nhờ bạn chọn giữ phần nào."
+    },
+    "bug": {
+      "term": "Bug",
+      "words": "bug",
+      "meaning": "Lỗi trong code làm chương trình chạy sai."
+    },
+    "hotfix": {
+      "term": "Hotfix",
+      "words": "hotfix",
+      "meaning": "Bản sửa nhanh cho một lỗi gấp."
+    },
+    "stagingServer": {
+      "term": "Staging server",
+      "words": "máy chủ staging|Máy chủ staging",
+      "meaning": "Bản sao để chạy thử của trang web thật. Khác với Staging Area của Git."
+    },
+    "production": {
+      "term": "Production",
+      "words": "Production|Prod",
+      "meaning": "Phiên bản đang chạy cho người dùng thật. Hay viết tắt là Prod."
+    },
+    "deploy": {
+      "term": "Deploy",
+      "words": "deploy|Deploy",
+      "meaning": "Đưa phiên bản mới của sản phẩm lên mạng để mọi người dùng được."
+    },
+    "forcePush": {
+      "term": "Force push",
+      "words": "force push|force-push|Force-push|Force-Push",
+      "meaning": "git push --force: ghi đè lịch sử trên máy chủ, có thể xóa mất công sức của người khác."
+    },
+    "cicd": {
+      "term": "CI/CD",
+      "words": "CI/CD",
+      "meaning": "Công cụ tự động kiểm tra và deploy code sau khi bạn push."
+    },
+    "lgtm": {
+      "term": "LGTM",
+      "words": "LGTM",
+      "meaning": "\"Looks good to me\": câu đồng đội viết khi đồng ý với code của bạn."
+    },
+    "techDebt": {
+      "term": "Tech debt",
+      "words": "nợ kỹ thuật|Nợ kỹ thuật",
+      "meaning": "Những chỗ làm tắt cho nhanh, khiến về sau khó sửa hơn."
+    },
+    "terminal": {
+      "term": "Terminal",
+      "words": "terminal|Terminal",
+      "meaning": "Cửa sổ để điều khiển máy tính bằng cách gõ lệnh."
+    }
   },
   "reward": {
     "maxHp": "+{{amount}} Max HP",
@@ -761,7 +859,7 @@
     "staging-deploy": {
       "title": "Trạm Deploy Staging",
       "subtitle": "Chọn một trước khi lên Prod",
-      "briefing": "Môi trường staging đang xanh. Trước khi lên Production, chỉ được chọn một: nghỉ lấy lại sức, hoặc rèn lại bộ vũ khí.",
+      "briefing": "Máy chủ staging đang chạy ổn. Trước khi lên Production, chỉ được chọn một: nghỉ lấy lại sức, hoặc rèn lại bộ vũ khí.",
       "reward": "Hồi 60% HP hoặc +{{atk}} ATK"
     },
     "force-push-titan": {

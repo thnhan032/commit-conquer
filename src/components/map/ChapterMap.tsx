@@ -5,6 +5,7 @@ import { ChapterModal } from "@/components/map/ChapterModal";
 import { ForgeModal } from "@/components/map/ForgeModal";
 import { Button } from "@/components/ui/Button";
 import { CheatsheetModal } from "@/components/ui/CheatsheetModal";
+import { Glossed } from "@/components/ui/Glossed";
 import { ModeBadge } from "@/components/ui/ModeBadge";
 import { RelicBadge } from "@/components/ui/RelicBadge";
 import { Sprite } from "@/components/ui/Sprite";
@@ -257,7 +258,7 @@ function PreviewDrawer({ chapter, node, state }: PreviewProps) {
       <NodeArt node={node} className="size-32" />
       <div>
         <p className="text-xs text-amber-300">
-          {t(`map.kinds.${node.kind}`)} · {nodeSubtitle(node)}
+          {t(`map.kinds.${node.kind}`)} · <Glossed text={nodeSubtitle(node)} />
         </p>
         <h2 className="font-pixel text-4xl text-slate-100">
           {nodeTitle(node)}{" "}
@@ -267,7 +268,9 @@ function PreviewDrawer({ chapter, node, state }: PreviewProps) {
             </span>
           )}
         </h2>
-        <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-300">{nodeBriefing(node)}</p>
+        <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-300">
+          <Glossed text={nodeBriefing(node)} />
+        </p>
       </div>
       <div className="space-y-3 text-xs">
         <div>
@@ -284,7 +287,9 @@ function PreviewDrawer({ chapter, node, state }: PreviewProps) {
           <p className="mb-1 text-slate-400">{t("common.reward")}</p>
           <p className="flex items-center gap-1.5 text-sm text-amber-300">
             <Gift className="size-4" aria-hidden />
-            {rewardLabel(node)}
+            <span>
+              <Glossed text={rewardLabel(node)} />
+            </span>
           </p>
         </div>
       </div>

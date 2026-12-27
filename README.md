@@ -5,6 +5,10 @@ add, commit, push and restore; Chapter 2 covers branching and merging; Chapter 3
 reset --soft and revert; Chapter 4 (Production Fortress) covers pull, cherry-pick and rebase, and
 ends with the Git Master Certificate.
 
+It is made for high school students who are learning to program and want to understand Git, and for
+people from other fields who are learning to program so they can build their own product. Words they may not know are underlined on the map and listed
+in the Cheatsheet.
+
 ```
 npm install
 npm run dev     # http://localhost:3000
