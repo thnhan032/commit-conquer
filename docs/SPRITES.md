@@ -1,14 +1,15 @@
 # Sprites
 
-Drop square PNGs with a transparent background into `public/sprites/`. The file name is the sprite
+Drop PNGs with a transparent background into `public/sprites/`. The file name is the sprite
 name plus `.png`. A missing file falls back to built-in pixel art, so the game stays playable while
 art is being drawn.
 
 ## Drawing rules
 
 - The hero faces right, enemies face left.
-- Trim the empty space around enemies; the game stands them on the ground.
-- The three hero poses share one frame, so keep the body the same size in each.
+- Trim the empty space around enemies; the game stands them on the ground. The current ones are
+  about 410 px on their longest side.
+- The three hero poses share one square frame, so keep the body the same size in each.
 
 ## Names in use
 
@@ -37,7 +38,7 @@ art is being drawn.
 | Chapter 4 | `mob-daemon`       | Outdated Daemon      | Pixel art |
 | Chapter 4 | `mob-monolith`     | Legacy Monolith      | Pixel art |
 | Chapter 4 | `mob-wyrm`         | Spaghetti Wyrm       | Pixel art |
-| Chapter 4 | `boss-dragon`      | Friday Deploy Dragon | Pixel art |
+| Chapter 4 | `boss-dragon`      | Friday Deploy Dragon | PNG       |
 | Relic     | `relic-keyboard`   | Chapter 1            | PNG       |
 | Relic     | `relic-coffee`     | Chapter 1            | PNG       |
 | Relic     | `relic-shield`     | Chapter 1            | PNG       |
