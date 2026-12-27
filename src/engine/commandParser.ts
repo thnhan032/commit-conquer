@@ -1,6 +1,13 @@
 import { fileStat } from "@/data/fileStats";
 import { t } from "@/i18n";
-import { CURSE_DAMAGE, MAX_SIDE_BRANCHES, RESTORE_ALL_COST, REVERT_HEAL, STAGING_CAP } from "./combatEngine";
+import {
+  CURSE_DAMAGE,
+  MAX_SIDE_BRANCHES,
+  RESTORE_ALL_COST,
+  REVERT_HEAL,
+  STAGING_CAP,
+  WORKING_DIR_CAP,
+} from "./combatEngine";
 import {
   type Commit,
   type GameFile,
@@ -15,6 +22,7 @@ import {
   mergeBranch,
   pushCommits,
   restoreFiles,
+  roomLeft,
   sideBranches,
   stageFiles,
   switchBranch,
@@ -87,6 +95,8 @@ export interface CommandRules {
   branchCost: number;
   /** A relic makes `git stash` free. */
   freeStash?: boolean;
+  /** Room in the Working Directory, when a relic makes it bigger than usual. */
+  workingDirCap?: number;
 }
 
 export const DEFAULT_RULES: CommandRules = { chapter: 1, branchCost: 1 };
@@ -226,7 +236,7 @@ function parseCommand(
     case "push":
       return runPush(git, args);
     case "restore":
-      return runRestore(git, args);
+      return runRestore(git, args, rules);
     case "switch":
     case "checkout":
       if (branching) return runSwitch(git, verb, args, rules);
@@ -257,12 +267,21 @@ function parseCommand(
 }
 
 /** `git stash` / `git stash pop`. */
-function runStash(git: GitState, args: string[], { freeStash }: CommandRules): CommandResult {
+function runStash(
+  git: GitState,
+  args: string[],
+  { freeStash, workingDirCap = WORKING_DIR_CAP }: CommandRules,
+): CommandResult {
   const action = args.join(" ");
   if (action === "pop") {
-    const { git: next, files } = stashPop(git);
-    if (!files.length) return fail(t("parser.popEmpty"), t("parser.popEmptyHint"));
+    const { git: next, files, left } = stashPop(git, roomLeft(git, workingDirCap));
+    if (!files.length) {
+      return left.length
+        ? fail(t("parser.popNoRoom"), t("parser.popNoRoomHint"))
+        : fail(t("parser.popEmpty"), t("parser.popEmptyHint"));
+    }
     const lines = [line(t("parser.popped", { file: files.map((f) => f.name).join(", ") }), "success")];
+    if (left.length) lines.push(line(t("parser.popLeft", { file: left.map((f) => f.name).join(", ") }), "hint"));
     if (files.some((f) => f.boost)) lines.push(line(t("parser.popBonus", { n: POP_BONUS }), "weapon"));
     return { ok: true, verb: "pop", git: next, lines, cost: 1 };
   }
@@ -676,7 +695,7 @@ function runCherryPick(git: GitState, args: string[]): CommandResult {
 const STAGED_FLAGS = ["--staged", "-S"];
 
 /** `git restore --staged`: back to the Working Directory, contents untouched. */
-function runUnstage(git: GitState, args: string[]): CommandResult {
+function runUnstage(git: GitState, args: string[], cap: number): CommandResult {
   if (!args.length) return fail(t("parser.unstageNothing"), t("parser.unstageHint"));
   const flag = args.find((a) => a.startsWith("-"));
   if (flag)
@@ -687,6 +706,8 @@ function runUnstage(git: GitState, args: string[]): CommandResult {
   if (!names.length) return fail(t("parser.unstageEmpty"));
   const missing = names.find((name) => !git.stagingArea.some((f) => f.name === name));
   if (missing) return fail(t("parser.notStaged", { file: missing }), t("parser.unstageHint"));
+  if (names.length > roomLeft(git, cap))
+    return fail(t("parser.unstageNoRoom"), t("parser.unstageNoRoomHint"));
   return {
     ok: true,
     verb: "unstage",
@@ -696,9 +717,13 @@ function runUnstage(git: GitState, args: string[]): CommandResult {
   };
 }
 
-function runRestore(git: GitState, args: string[]): CommandResult {
+function runRestore(
+  git: GitState,
+  args: string[],
+  { workingDirCap = WORKING_DIR_CAP }: CommandRules,
+): CommandResult {
   if (args.some((a) => STAGED_FLAGS.includes(a))) {
-    return runUnstage(git, args.filter((a) => !STAGED_FLAGS.includes(a)));
+    return runUnstage(git, args.filter((a) => !STAGED_FLAGS.includes(a)), workingDirCap);
   }
   if (!args.length) return fail(t("parser.restoreNothing"), t("parser.restoreNothingHint"));
   const flag = args.find((a) => a.startsWith("-"));

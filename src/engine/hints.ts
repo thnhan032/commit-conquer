@@ -24,6 +24,7 @@ import {
   isUseful,
   localCommits,
   mergeBranch,
+  roomLeft,
   sideBranches,
   unmergedCommits,
   unpushedCommits,
@@ -50,6 +51,8 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
     concept,
     command: onMain ? "git push" : "git push origin main",
   });
+  /** Nothing can be unstaged or popped until a file leaves the Working Directory. */
+  const full = !roomLeft(git, workingDirCap(player));
 
   const locked = combat.lockedTurns > 0;
   const armored = !!combat.enemy.burstOnly && combat.enemyBlock > 0;
@@ -110,7 +113,7 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
       return { concept: t("hints.resetBranch"), command: `git switch ${hexed.branch}` };
     }
     const undone = resetSoft(git);
-    if (undone.commit) {
+    if (undone.commit && (undone.git.stagingArea.length <= STAGING_CAP || !full)) {
       return undone.git.stagingArea.length <= STAGING_CAP
         ? { concept: t("hints.reset"), command: "git reset --soft HEAD~1" }
         : { concept: t("hints.resetRoom"), command: `git restore --staged ${git.stagingArea[0].name}` };
@@ -126,7 +129,7 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
   }
   // Popping is only worth it with the Energy left to add and commit what comes back.
   const armed = [...git.workingDir, ...git.stagingArea].some((f) => f.status === "weapon");
-  if (!corrupting && !armed && energy >= MAX_ENERGY && stashedFiles(git).length) {
+  if (!corrupting && !armed && !full && energy >= MAX_ENERGY && stashedFiles(git).length) {
     return { concept: t("hints.pop"), command: "git stash pop" };
   }
 
@@ -147,12 +150,23 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
   // A bad file in the Staging Area would spoil the next commit. Poison goes first.
   const stagedBad =
     git.stagingArea.find((f) => f.status === "poisoned") ?? git.stagingArea.find(isRestorable);
-  if (stagedBad) {
+  if (stagedBad && full) {
+    const junk = git.workingDir.find(isRestorable);
+    if (junk) return { concept: t("hints.makeRoom"), command: `git restore ${junk.name}` };
+    const useful = git.workingDir.find(isUseful);
+    if (useful && git.stagingArea.length < STAGING_CAP && energy >= 2)
+      return add(t("hints.makeRoom"), useful.name);
+  }
+  if (stagedBad && !full) {
     return {
       concept: stagedBad.status === "poisoned" ? t("hints.unstagePoison") : t("hints.unstageTrash"),
       command: `git restore --staged ${stagedBad.name}`,
     };
   }
+
+  // Making room to unstage leaves a file staged: take the poison out before committing it.
+  const rot = full && git.stagingArea.length ? find("poisoned") : undefined;
+  if (rot) return { concept: t("hints.restorePoison"), command: `git restore ${rot.name}` };
 
   const weapon = find("weapon");
   const buff = find("buff");

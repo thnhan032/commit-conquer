@@ -126,6 +126,8 @@ export const isRestorable = (file: GameFile) =>
 export const isCleanCommit = (commit: Commit) => !commit.isPoisoned && commit.files.every(isUseful);
 
 export const dirtyFiles = (git: GitState) => git.workingDir.filter(isDirty);
+/** How many more changes the Working Directory takes before it reaches `cap`. */
+export const roomLeft = (git: GitState, cap: number) => Math.max(0, cap - dirtyFiles(git).length);
 export const headCommitId = (git: GitState) => git.branches[git.HEAD];
 export const isMerge = (commit: Commit) => commit.mergeParentId !== undefined;
 

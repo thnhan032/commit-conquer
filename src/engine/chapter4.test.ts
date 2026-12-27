@@ -18,6 +18,7 @@ import {
   resolvePick,
   resolvePull,
   resolvePush,
+  WORKING_DIR_CAP,
 } from "./combatEngine";
 import { type CommandResult, completeInput, executeCommand } from "./commandParser";
 import {
@@ -28,6 +29,7 @@ import {
   isUseful,
   sideBranches,
   unpushedCommits,
+  roomLeft,
 } from "./gitSimulator";
 import { getHint } from "./hints";
 import { incomingCommits, isDiverged, pickableCommit, pushFromRemote, spawnTeammateFix } from "./remote";
@@ -359,8 +361,11 @@ describe("chapter 4 balance", () => {
   });
 
   it.each(ROUTES)("never cleaning never wins: $branch, $option (cli: $cli)", ({ branch, option, cli }) => {
-    const blind: Bot = (git, combat) =>
-      hints(cli)({ ...git, workingDir: git.workingDir.filter(isUseful) }, combat);
+    const blind: Bot = (git, combat) => {
+      const command = hints(cli)({ ...git, workingDir: git.workingDir.filter(isUseful) }, combat);
+      const refused = command.startsWith("git restore --staged") && !roomLeft(git, WORKING_DIR_CAP);
+      return refused ? 'git commit -m "x"' : command;
+    };
     expect(playRoute(branch, option, blind, cli).at(-1)!.status).toBe("lost");
   });
 });

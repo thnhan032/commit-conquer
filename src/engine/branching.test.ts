@@ -295,7 +295,7 @@ type Bot = (git: GitState, combat: CombatState) => string;
 function play(encounter: EncounterConfig, player: PlayerState, bot: Bot, cli: boolean) {
   let combat = createCombat(encounter, player);
   let git = createGitState(encounter.setup, startBranches(player));
-  const rules = { chapter: 2, branchCost: branchCost(player) };
+  const rules = { chapter: 2, branchCost: branchCost(player), workingDirCap: workingDirCap(player) };
   for (let step = 0; step < 500 && combat.status === "ongoing"; step++) {
     const command = bot(git, combat);
     const r = executeCommand(git, command, combat.energy, player.atk, rules);
