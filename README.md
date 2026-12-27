@@ -1,41 +1,122 @@
-# Commit & Conquer
+<p align="center">
+  <img src="docs/banner.png" alt="Commit &amp; Conquer: the hooded cat hero faces the Merge Hydra, Friday Deploy Dragon, Syntax Slime and Chronos Bug" width="100%">
+</p>
 
-**A turn-based RPG where you beat monsters with Git commands: stage your weapons, commit them, and push to strike.**
+<p align="center">
+  <b>A turn-based RPG where you beat monsters with Git commands: stage your weapons, commit them, and push to strike.</b>
+</p>
 
-![License: MIT](https://img.shields.io/badge/license-MIT-green)
-![Next.js 16](https://img.shields.io/badge/Next.js-16-black)
-![Languages: English and Vietnamese](https://img.shields.io/badge/languages-English%20%7C%20Ti%E1%BA%BFng%20Vi%E1%BB%87t-blue)
+<p align="center">
+  <img src="docs/demo.gif" alt="The Syntax Slime boss fight: git push lands a 54 damage critical hit, then the player types git add, git commit and git push for another 30 damage">
+</p>
 
-![One turn of the first fight: the player types git status, git add sword.ts, git commit and git push, the hero slashes the Mini Slime from 50 to 32 HP, and the slime hits back](docs/demo.gif)
+<p align="center">
+  <img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT">
+  <img src="https://img.shields.io/badge/languages-English%20%7C%20Ti%E1%BA%BFng%20Vi%E1%BB%87t-blue" alt="Languages: English and Vietnamese">
+</p>
 
 ## Who it is for
 
-- High school students who are learning to program and want to understand Git.
-- People from other fields who are learning to program so they can build their own product.
+High school students, and people from other fields, who are learning to code: no Git experience
+needed. The Git in the game is a simulation in your browser, so it never touches your real files or
+repositories.
 
-No Git experience is needed. Words you may not know are underlined on the map and explained in the
-in-game Git Cheatsheet, and a Hint button helps when you are stuck in a fight.
+## Meet the bosses
 
-The Git in the game is a simulation that runs in your browser. It never touches your own files or
-repositories, so you can make every mistake safely.
+Four chapters, each teaching new commands and ending in a boss that tests them. Beat one to open the
+next; beat the last to earn the Git Master Certificate.
 
-## What you will learn
+<table>
+  <tr>
+    <td align="center" valign="top" width="25%">
+      <img src="docs/bosses/slime.png" alt="Syntax Slime" width="160"><br>
+      <b>Syntax Slime</b><br>
+      <sub>Chapter 1 · Commit Lands</sub>
+    </td>
+    <td align="center" valign="top" width="25%">
+      <img src="docs/bosses/hydra.png" alt="The Merge Hydra" width="160"><br>
+      <b>The Merge Hydra</b><br>
+      <sub>Chapter 2 · Forest of Parallel Branches</sub>
+    </td>
+    <td align="center" valign="top" width="25%">
+      <img src="docs/bosses/chronos.png" alt="Chronos Bug" width="160"><br>
+      <b>Chronos Bug</b><br>
+      <sub>Chapter 3 · The Reversed Timeline</sub>
+    </td>
+    <td align="center" valign="top" width="25%">
+      <img src="docs/bosses/dragon.png" alt="Friday Deploy Dragon" width="160"><br>
+      <b>Friday Deploy Dragon</b><br>
+      <sub>Chapter 4 · Production Fortress</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top">
+      <code>git status</code><br>
+      <code>git add</code><br>
+      <code>git commit</code><br>
+      <code>git push</code><br>
+      <code>git restore</code><br>
+      and <code>--staged</code>
+    </td>
+    <td align="center" valign="top">
+      <code>git switch -c</code><br>
+      <code>git switch</code><br>
+      <code>git merge</code><br>
+      merge conflicts
+    </td>
+    <td align="center" valign="top">
+      <code>git stash</code><br>
+      <code>git stash pop</code><br>
+      <code>git reset --soft</code><br>
+      <code>git revert</code>
+    </td>
+    <td align="center" valign="top">
+      <code>git pull</code><br>
+      <code>git cherry-pick</code><br>
+      <code>git rebase</code>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top">
+      Slips a poisoned <code>trojan.ts</code> into your Staging Area. Read before you commit.
+    </td>
+    <td align="center" valign="top">
+      Locks <code>main</code>, then edits <code>app.ts</code> so your next merge blows up. Branch
+      first, argue later.
+    </td>
+    <td align="center" valign="top">
+      Rots every good file left in your Working Directory. Tidy heroes stash. The rest get compost.
+    </td>
+    <td align="center" valign="top">
+      At half health it yells <b>FRIDAY 5 PM!</b>, wipes your unstaged work and locks your push.
+    </td>
+  </tr>
+</table>
 
-| Chapter                       | Git commands                                                                                 | Boss                 |
-| ----------------------------- | -------------------------------------------------------------------------------------------- | -------------------- |
-| 1. Commit Lands               | `git status`, `git add`, `git commit`, `git push`, `git restore`, `git restore --staged`     | Syntax Slime         |
-| 2. Forest of Parallel Branches | `git switch -c`, `git switch`, `git merge`, and resolving merge conflicts                   | The Merge Hydra      |
-| 3. The Reversed Timeline      | `git stash`, `git stash pop`, `git reset --soft`, `git revert`                               | Chronos Bug          |
-| 4. Production Fortress        | `git pull`, `git cherry-pick`, `git rebase`                                                  | Friday Deploy Dragon |
+## Your commands are your moves
 
-Beating a chapter's boss opens the next chapter, and finishing Chapter 4 earns you the Git Master
-Certificate.
+You get 3 Energy a turn. `git status` and switching branches are free; most other commands cost
+Energy.
 
-You can play in two ways, each with its own difficulty and saved progress:
+| You run                      | In the fight                                                  |
+| ---------------------------- | ------------------------------------------------------------- |
+| `git status`                 | Scout your files and see what each one does                   |
+| `git add`                    | Load a file into the Staging Area                             |
+| `git commit`                 | Pack up to 3 staged files into one move                       |
+| `git push`                   | Every waiting commit strikes, and your turn ends              |
+| `git restore`                | Throw out trash and cleanse poisoned files                    |
+| `git switch -c`, `git merge` | Work safely on a branch, then merge it for 40% more damage    |
+| `git stash`, `git stash pop` | Hide good files from the enemy; weapons come back with +5 ATK |
+| `git reset --soft`           | Take back a commit you have not pushed, cursed ones included  |
+| `git revert`                 | Lift a curse already on `origin/main` and heal 12 HP          |
+| `git pull`                   | Catch up with `origin/main` and gain 8 block                  |
+| `git cherry-pick`            | Copy a teammate's fix onto `main`; it hits at once            |
+| `git rebase`                 | Replay your commits; your next combo is x2 instead of x1.5    |
 
-- **Cards:** click a card to run a Git command. Good for beginners.
-- **Terminal:** type the commands yourself, with Tab completion and command history. Clean commits
-  deal 20% more damage.
+Pick how you play. **Cards** mode is mouse only and good for beginners. **Terminal** mode has you
+type the commands, with Tab completion and history, and clean commits deal 20% more damage. Each
+mode keeps its own progress. Words you may not know are underlined on the map and explained in the
+in-game Git Cheatsheet, and the Hint button helps when you are stuck.
 
 ## Screenshots
 
@@ -48,7 +129,7 @@ commit appears on the graph.
 
 ![Fight against the Toxic Bug showing poisoned and junk files in the Working Directory, a staged shield, one unpushed commit and the row of Git command cards](docs/battle.png)
 
-## Run it locally
+## Play it on your computer
 
 You need [Node.js](https://nodejs.org) 22.12 or newer.
 
@@ -60,65 +141,37 @@ npm run dev
 ```
 
 Open <http://localhost:3000>. The game starts in Vietnamese; choose **English** in the top right
-corner of the main menu.
+corner of the main menu. Progress is saved in your browser's `localStorage`, but a battle in
+progress is not.
 
-Progress is saved in your browser's `localStorage`. A battle in progress is not saved.
+## For developers
 
-Other scripts:
+<details>
+<summary><b>How it is built</b></summary>
 
-```bash
-npm test            # engine rules, chapter balance and translations
-npm run typecheck
-npm run build       # production build
-npm start           # serve the production build
-```
-
-## How it is built
+<br>
 
 The whole game runs on the client: there is no backend and no database. It is built with
 [Next.js](https://nextjs.org) 16, React 19, TypeScript, Tailwind CSS 4,
 [Zustand](https://zustand.docs.pmnd.rs), [Framer Motion](https://motion.dev),
 [i18next](https://www.i18next.com) and [Vitest](https://vitest.dev).
 
-| Folder            | What is in it                                                                          |
-| ----------------- | -------------------------------------------------------------------------------------- |
-| `src/app`         | The Next.js page, layout and global styles                                             |
-| `src/engine`      | Git simulator, command parser, combat rules and hints. Pure functions, no React        |
-| `src/data`        | Chapters: enemies, their attack patterns and the rewards                               |
-| `src/store`       | Connects the engine to the UI, paces the animations and saves progress                 |
-| `src/components`  | Main menu, chapter map, battle screen and shared UI                                    |
-| `src/i18n`        | Every translated text, in `locales/en.json` and `locales/vi.json`, plus the glossary   |
-| `public/sprites`  | Character, enemy and relic images                                                      |
+| Folder           | What is in it                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------ |
+| `src/app`        | The Next.js page, layout and global styles                                           |
+| `src/engine`     | Git simulator, command parser, combat rules and hints. Pure functions, no React      |
+| `src/data`       | Chapters: enemies, their attack patterns and the rewards                             |
+| `src/store`      | Connects the engine to the UI, paces the animations and saves progress               |
+| `src/components` | Main menu, chapter map, battle screen and shared UI                                  |
+| `src/i18n`       | Every translated text, in `locales/en.json` and `locales/vi.json`, plus the glossary |
+| `public/sprites` | Character, enemy and relic images                                                    |
 
-## Contributing
+</details>
 
-Run `npm test` and `npm run typecheck` before opening a pull request.
+### Contributing
 
-### Add a chapter
-
-1. Create `src/data/chapter5.ts` with a list of stages. The last one is the boss.
-2. Register it in `src/data/chapters.ts`.
-3. Give each new stage a position in `POSITIONS` in `src/components/map/ChapterMap.tsx`.
-4. Add its text to both `en.json` and `vi.json`: the chapter, its stages, and any new enemy moves or
-   relics. The certificate text names the final boss and the commands learned, so update it too.
-5. Decide which commands it uses. `src/engine/commandParser.ts` limits branching to Chapters 2 and 3
-   and `stash`, `reset` and `revert` to Chapter 3, so a new chapter gets neither until you change
-   those rules.
-6. Add tests next to `src/engine/chapter4.test.ts`.
-
-### Add a language
-
-1. Copy `src/i18n/locales/en.json` to a new file and translate it.
-2. Register it in `src/i18n/index.ts`: the import, `LOCALES`, `LOCALE_NAMES` and `resources`.
-3. In `src/i18n/i18n.test.ts`, extend the test that compares keys and placeholders. It currently
-   checks only English against Vietnamese.
-4. If the language needs characters outside the `latin` and `vietnamese` font subsets, add the
-   subset in `src/app/layout.tsx`.
-
-### Add a sprite
-
-Drop a PNG into `public/sprites/`. Several enemies and relics still use placeholder pixel art, so
-this is an easy first contribution. See [docs/SPRITES.md](docs/SPRITES.md) for the names and rules.
+New chapters, languages and sprites are welcome, and several enemies still wait for real art. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for the steps.
 
 ## License
 
