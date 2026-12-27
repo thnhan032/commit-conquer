@@ -54,14 +54,14 @@ export const CHAPTER_2: ChapterNode[] = [
     enemy: {
       name: "Branchling",
       sprite: "mob-branchling",
-      maxHp: 120,
+      maxHp: 84,
       turnPattern: [
         {
           id: "lockAndLash",
           actions: [attack(6), lockMain(1)],
         },
-        hit("branchWhip", 12),
-        hit("canopyDrop", 16),
+        hit("branchWhip", 10),
+        hit("canopyDrop", 12),
       ],
     },
     setup: [weapon("router.ts"), weapon("cache.ts"), shield("guard.ts")],

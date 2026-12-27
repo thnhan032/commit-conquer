@@ -483,6 +483,7 @@
     "revert": "Revert curse",
     "lockedMain": "main locked: -15 HP",
     "switch": "Create branch {{branch}}",
+    "switchMain": "Back to main",
     "merge": "Merge {{branch}} into main",
     "pickTarget": "Pick a file · Esc",
     "cost": "Costs {{n}} Energy",

@@ -286,7 +286,7 @@ describe("chapter 2 map", () => {
   it("has six nodes that split after 1 and join at the camp", () => {
     expect(CHAPTER_2.map((n) => n.step)).toEqual(["1", "2A", "2B", "3", "4", "5"]);
     expect(nodeOf("branch-camp").requires).toEqual(["twin-hydra", "conflict-imp"]);
-    expect(CHAPTER_2.map((n) => (isEncounter(n) ? n.enemy.maxHp : null))).toEqual([120, 150, 145, null, 190, 230]);
+    expect(CHAPTER_2.map((n) => (isEncounter(n) ? n.enemy.maxHp : null))).toEqual([84, 150, 145, null, 190, 230]);
   });
 });
 
