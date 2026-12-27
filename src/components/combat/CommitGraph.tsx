@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
 import { GitGraph, GitMerge, Lock, Skull } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { strings } from "@/data/strings";
+import { useTranslation } from "react-i18next";
 import { CURSE_DAMAGE } from "@/engine/combatEngine";
 import { canBranch } from "@/engine/commandParser";
 import {
@@ -18,8 +18,6 @@ import { activeCurses } from "@/engine/timeTravel";
 import { type Battle, commandRules, useGameStore } from "@/store/gameStore";
 import { COLORS as BASE_COLORS, Legend, truncate } from "./graphParts";
 import { RemoteGraph } from "./RemoteGraph";
-
-const t = strings.combat;
 
 const GAP = 104;
 const START_X = 64;
@@ -57,6 +55,7 @@ export function CommitGraph({ battle }: { battle: Battle }) {
 }
 
 function BranchGraph({ battle }: { battle: Battle }) {
+  const { t } = useTranslation();
   const { git, combat } = battle;
   const branching = canBranch(commandRules(battle));
   const scroller = useRef<HTMLDivElement>(null);
@@ -96,38 +95,38 @@ function BranchGraph({ battle }: { battle: Battle }) {
   const refs = flat ? FLAT : BRANCHED;
 
   return (
-    <section aria-label={t.graph} className="flex min-h-0 min-w-0 flex-col">
+    <section aria-label={t("combat.graph")} className="flex min-h-0 min-w-0 flex-col">
       <h2 className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap border-b border-slate-800 px-3 text-xs font-bold text-slate-200">
         <GitGraph className="size-4 text-emerald-300" aria-hidden />
-        {t.graph}
+        {t("combat.graph")}
         <span className={`font-normal ${unpushed.size ? "text-amber-300" : "text-slate-500"}`}>
-          {t.unpushed(unpushed.size)}
+          {unpushed.size ? t("combat.unpushed", { count: unpushed.size }) : t("combat.synced")}
         </span>
         {branching ? (
           <>
             <BranchChips git={git} locked={combat.lockedTurns > 0} busy={battle.phase !== "player"} />
             <span className="ml-auto flex gap-2">
-              {curses > 0 && <CurseTag label={t.curseTag(curses * CURSE_DAMAGE)} />}
-              {git.hexed && <CurseTag label={t.hexTag} />}
+              {curses > 0 && <CurseTag label={t("combat.curseTag", { damage: curses * CURSE_DAMAGE })} />}
+              {git.hexed && <CurseTag label={t("combat.hexTag")} />}
               {combat.lockedTurns > 0 && (
                 <span className="flex items-center gap-1 bg-red-950 px-1.5 text-red-300">
                   <Lock className="size-3" aria-hidden />
-                  {t.mainLocked(combat.lockedTurns)}
+                  {t("combat.mainLocked", { count: combat.lockedTurns })}
                 </span>
               )}
               {git.conflict && (
                 <span className="flex items-center gap-1 bg-amber-950 px-1.5 text-amber-300">
                   <GitMerge className="size-3" aria-hidden />
-                  {t.mainChanged(git.conflict)}
+                  {t("combat.mainChanged", { file: git.conflict })}
                 </span>
               )}
             </span>
           </>
         ) : (
           <span className="ml-auto flex gap-3 font-normal text-slate-400">
-            <Legend color={COLORS.clean.fill} label={t.legendClean} />
-            <Legend color={COLORS.trash.fill} label={t.legendTrash} />
-            <Legend color={COLORS.poison.fill} label={t.legendPoison} />
+            <Legend color={COLORS.clean.fill} label={t("combat.legendClean")} />
+            <Legend color={COLORS.trash.fill} label={t("combat.legendTrash")} />
+            <Legend color={COLORS.poison.fill} label={t("combat.legendPoison")} />
           </span>
         )}
       </h2>
@@ -213,6 +212,7 @@ function BranchGraph({ battle }: { battle: Battle }) {
 
 /** The branches of the repo. In card mode, clicking one runs the free `git switch`. */
 function BranchChips({ git, locked, busy }: { git: GitState; locked: boolean; busy: boolean }) {
+  const { t } = useTranslation();
   const clickable = useGameStore((s) => s.controlMode === "cards");
   const runCommand = useGameStore((s) => s.runCommand);
   return (
@@ -225,7 +225,9 @@ function BranchChips({ git, locked, busy }: { git: GitState; locked: boolean; bu
             type="button"
             disabled={!clickable || current || busy}
             aria-pressed={current}
-            title={current ? t.currentBranch(name) : t.switchTo(name)}
+            title={
+              current ? t("combat.currentBranch", { branch: name }) : t("combat.switchTo", { branch: name })
+            }
             onClick={() => void runCommand(`git switch ${name}`)}
             style={{ borderColor: lane ? laneColor(lane) : COLORS.clean.fill }}
             className={`flex items-center gap-1 border px-1.5 leading-4 ${

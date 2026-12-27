@@ -237,7 +237,7 @@ describe("chapter 4 relics and enemies", () => {
 
     const phase2 = dragon.enemy.enrage!.turnPattern;
     const turned = resolveEndTurn(combat, repo(), dragon);
-    expect(turned.events.at(-1)).toMatchObject({ type: "enrage", label: "17:00 THỨ SÁU!" });
+    expect(turned.events.at(-1)).toMatchObject({ type: "enrage", id: "fridayFive" });
     let next = turned.combat;
     for (const expected of [phase2[0], phase2[1], phase2[2], phase2[3], phase2[0]]) {
       expect(next.enemy.intent).toBe(expected);

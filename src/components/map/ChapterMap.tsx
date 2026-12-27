@@ -1,3 +1,4 @@
+import { chapterTitle, nodeBriefing, nodeSubtitle, nodeTitle, rewardLabel } from "@/i18n/content";
 import { Anvil, ArrowLeft, BookOpen, Check, Gift, Heart, Layers, Lock, Swords } from "lucide-react";
 import { useState } from "react";
 import { ChapterModal } from "@/components/map/ChapterModal";
@@ -8,7 +9,7 @@ import { ModeBadge } from "@/components/ui/ModeBadge";
 import { RelicBadge } from "@/components/ui/RelicBadge";
 import { Sprite } from "@/components/ui/Sprite";
 import { type Chapter, chapterById } from "@/data/chapters";
-import { strings } from "@/data/strings";
+import { useTranslation } from "react-i18next";
 import { type ChapterNode, isEncounter } from "@/engine/combatEngine";
 import { currentSave, isUnlocked, playerFor, useGameStore } from "@/store/gameStore";
 
@@ -55,8 +56,6 @@ const NODE_STYLE: Record<NodeState, string> = {
   completed: "border-emerald-500 bg-slate-800",
 };
 
-const t = strings.map;
-
 export function ChapterMap() {
   const chapter = chapterById(useGameStore((s) => currentSave(s).chapter));
   // Keyed, so switching chapters starts from that chapter's next open node.
@@ -64,6 +63,7 @@ export function ChapterMap() {
 }
 
 function ChapterView({ chapter }: { chapter: Chapter }) {
+  const { t } = useTranslation();
   const { nodes } = chapter;
   const edges = nodes.flatMap((to) => to.requires.map((from) => ({ from, to: to.id })));
   const completed = useGameStore((s) => currentSave(s).completed);
@@ -78,7 +78,7 @@ function ChapterView({ chapter }: { chapter: Chapter }) {
     <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[56px_minmax(0,1fr)_auto]">
       <MapHud chapter={chapter} />
       <section
-        aria-label={t.chapter(chapter.id, chapter.title)}
+        aria-label={t("map.chapter", { n: chapter.id, title: chapterTitle(chapter.id) })}
         className="relative bg-[radial-gradient(circle_at_1px_1px,rgb(51_65_85/0.45)_1px,transparent_0)] bg-[size:28px_28px]"
       >
         <svg
@@ -120,6 +120,7 @@ function ChapterView({ chapter }: { chapter: Chapter }) {
 }
 
 function MapHud({ chapter }: { chapter: Chapter }) {
+  const { t } = useTranslation();
   const [selecting, setSelecting] = useState(false);
   const player = playerFor(useGameStore(currentSave));
   const openMenu = useGameStore((s) => s.openMenu);
@@ -128,31 +129,33 @@ function MapHud({ chapter }: { chapter: Chapter }) {
     <header className="flex items-center gap-6 border-b border-slate-800 whitespace-nowrap bg-zinc-900 px-5">
       <Button onClick={openMenu}>
         <ArrowLeft className="size-4" aria-hidden />
-        {t.menu}
+        {t("map.menu")}
       </Button>
-      <h1 className="font-pixel text-3xl text-emerald-300 max-xl:sr-only">{strings.meta.title}</h1>
+      <h1 className="font-pixel text-3xl text-emerald-300 max-xl:sr-only">{t("meta.title")}</h1>
       <ModeBadge />
-      <p className="min-w-0 truncate text-sm text-slate-400">{t.chapter(chapter.id, chapter.title)}</p>
+      <p className="min-w-0 truncate text-sm text-slate-400">
+        {t("map.chapter", { n: chapter.id, title: chapterTitle(chapter.id) })}
+      </p>
       <Button onClick={() => setSelecting(true)}>
-        <Layers className="size-4 text-emerald-300" aria-hidden />[{t.selectChapter}]
+        <Layers className="size-4 text-emerald-300" aria-hidden />[{t("map.selectChapter")}]
       </Button>
       <div className="ml-auto flex shrink-0 items-center gap-5 text-sm tabular-nums">
         <span className="flex items-center gap-1.5">
           <Heart className="size-4 text-red-400" aria-hidden />
-          {strings.common.hp} {player.hp}/{player.maxHp}
+          {t("common.hp")} {player.hp}/{player.maxHp}
         </span>
         <span className="flex items-center gap-1.5">
           <Swords className="size-4 text-amber-300" aria-hidden />
-          {strings.common.atk} {player.atk}
+          {t("common.atk")} {player.atk}
         </span>
         {player.relics.length ? (
           player.relics.map((r) => <RelicBadge key={r.id} relic={r} />)
         ) : (
-          <span className="text-slate-500">{strings.common.noRelics}</span>
+          <span className="text-slate-500">{t("common.noRelics")}</span>
         )}
         <Button onClick={() => setShowCheatsheet(true)}>
           <BookOpen className="size-4" aria-hidden />
-          {strings.common.cheatsheet}
+          {t("common.cheatsheet")}
         </Button>
       </div>
       {showCheatsheet && (
@@ -165,13 +168,14 @@ function MapHud({ chapter }: { chapter: Chapter }) {
 
 /** The enemy, or the anvil for a rest stop. */
 function NodeArt({ node, className, compact }: { node: ChapterNode; className: string; compact?: boolean }) {
+  const { t } = useTranslation();
   if (isEncounter(node)) {
     const { enemy } = node;
     return <Sprite name={enemy.sprite} label={enemy.name} compact={compact} className={className} />;
   }
   return (
     <span className={`flex items-center justify-center ${className}`}>
-      <Anvil role="img" aria-label={node.title} className="size-3/4 text-amber-300" />
+      <Anvil role="img" aria-label={nodeTitle(node)} className="size-3/4 text-amber-300" />
     </span>
   );
 }
@@ -185,6 +189,7 @@ interface MapNodeProps {
 }
 
 function MapNode({ node, state, position, selected, onSelect }: MapNodeProps) {
+  const { t } = useTranslation();
   return (
     <button
       type="button"
@@ -215,10 +220,10 @@ function MapNode({ node, state, position, selected, onSelect }: MapNodeProps) {
         )}
       </span>
       <span className="mt-2 block whitespace-nowrap bg-slate-950 px-2 font-pixel text-xl leading-5 text-slate-100">
-        {node.step}. {node.title}
+        {node.step}. {nodeTitle(node)}
       </span>
       <span className="block whitespace-nowrap bg-slate-950 px-1 text-[11px] leading-4 text-slate-400">
-        {t.kinds[node.kind]} · {t[state]}
+        {t(`map.kinds.${node.kind}`)} · {t(`map.${state}`)}
       </span>
     </button>
   );
@@ -231,18 +236,19 @@ interface PreviewProps {
 }
 
 function PreviewDrawer({ chapter, node, state }: PreviewProps) {
+  const { t } = useTranslation();
   const startBattle = useGameStore((s) => s.startBattle);
   const [forging, setForging] = useState(false);
-  const blockers = chapter.nodes.filter((e) => node.requires.includes(e.id)).map((e) => e.title);
+  const blockers = chapter.nodes.filter((e) => node.requires.includes(e.id)).map(nodeTitle);
   // A rest stop can only be used once.
   const spent = !isEncounter(node) && state === "completed";
   const action = isEncounter(node)
     ? state === "completed"
-      ? t.replay
-      : t.enter
+      ? t("map.replay")
+      : t("map.enter")
     : spent
-      ? t.restUsed
-      : t.enterRest;
+      ? t("map.restUsed")
+      : t("map.enterRest");
   return (
     <section
       aria-live="polite"
@@ -251,21 +257,21 @@ function PreviewDrawer({ chapter, node, state }: PreviewProps) {
       <NodeArt node={node} className="size-32" />
       <div>
         <p className="text-xs text-amber-300">
-          {t.kinds[node.kind]} · {node.subtitle}
+          {t(`map.kinds.${node.kind}`)} · {nodeSubtitle(node)}
         </p>
         <h2 className="font-pixel text-4xl text-slate-100">
-          {node.title}{" "}
+          {nodeTitle(node)}{" "}
           {isEncounter(node) && (
             <span className="text-2xl text-red-300">
-              {node.enemy.maxHp} {strings.common.hp}
+              {node.enemy.maxHp} {t("common.hp")}
             </span>
           )}
         </h2>
-        <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-300">{node.briefing}</p>
+        <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-300">{nodeBriefing(node)}</p>
       </div>
       <div className="space-y-3 text-xs">
         <div>
-          <p className="mb-1.5 text-slate-400">{t.practice}</p>
+          <p className="mb-1.5 text-slate-400">{t("map.practice")}</p>
           <div className="flex flex-wrap gap-1.5">
             {node.commands.map((c) => (
               <code key={c} className="border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-emerald-300">
@@ -275,10 +281,10 @@ function PreviewDrawer({ chapter, node, state }: PreviewProps) {
           </div>
         </div>
         <div>
-          <p className="mb-1 text-slate-400">{strings.common.reward}</p>
+          <p className="mb-1 text-slate-400">{t("common.reward")}</p>
           <p className="flex items-center gap-1.5 text-sm text-amber-300">
             <Gift className="size-4" aria-hidden />
-            {node.reward.label}
+            {rewardLabel(node)}
           </p>
         </div>
       </div>
@@ -292,7 +298,9 @@ function PreviewDrawer({ chapter, node, state }: PreviewProps) {
           [{action}]
         </Button>
         {state === "locked" && blockers.length > 0 && (
-          <p className="mt-2 text-xs text-slate-400">{t.lockedHint(blockers)}</p>
+          <p className="mt-2 text-xs text-slate-400">
+            {t("map.lockedHint", { titles: blockers.join(`" ${t("common.or")} "`) })}
+          </p>
         )}
       </div>
       {forging && !isEncounter(node) && <ForgeModal node={node} onClose={() => setForging(false)} />}

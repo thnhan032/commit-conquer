@@ -1,26 +1,26 @@
+import { nodeTitle } from "@/i18n/content";
 import { ArrowLeft, Lightbulb, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { ModeBadge } from "@/components/ui/ModeBadge";
 import { RelicBadge } from "@/components/ui/RelicBadge";
-import { strings } from "@/data/strings";
+import { useTranslation } from "react-i18next";
 import { getHint } from "@/engine/hints";
 import { type Battle, useGameStore } from "@/store/gameStore";
 
-const t = strings.combat;
-
 export function TopBar({ battle }: { battle: Battle }) {
+  const { t } = useTranslation();
   const { exitToMap, rewind, setHintLevel } = useGameStore();
   const { encounter, combat, hintLevel, phase } = battle;
   return (
     <header className="relative z-30 flex items-center gap-4 border-b border-slate-800 bg-zinc-900 px-4">
       <Button onClick={exitToMap}>
         <ArrowLeft className="size-4" aria-hidden />
-        {t.back}
+        {t("combat.back")}
       </Button>
       <h1 className="font-pixel text-2xl text-slate-100">
-        {encounter.step}. {encounter.title}
+        {encounter.step}. {nodeTitle(encounter)}
       </h1>
-      <span className="text-sm tabular-nums text-amber-300">{t.turn(combat.turn)}</span>
+      <span className="text-sm tabular-nums text-amber-300">{t("combat.turn", { n: combat.turn })}</span>
 
       <div className="ml-auto flex items-center gap-2">
         {combat.player.relics.map((r) => (
@@ -33,11 +33,11 @@ export function TopBar({ battle }: { battle: Battle }) {
           onClick={() => setHintLevel(hintLevel === 0 ? 1 : hintLevel === 1 ? 2 : 0)}
         >
           <Lightbulb className="size-4 text-amber-300" aria-hidden />
-          {t.hint}
+          {t("combat.hint")}
         </Button>
-        <Button onClick={rewind} title={t.rewindTitle}>
+        <Button onClick={rewind} title={t("combat.rewindTitle")}>
           <RotateCcw className="size-4" aria-hidden />
-          {t.rewind}
+          {t("combat.rewind")}
         </Button>
         <ModeBadge />
       </div>
@@ -47,6 +47,7 @@ export function TopBar({ battle }: { battle: Battle }) {
 }
 
 function HintPopover({ battle }: { battle: Battle }) {
+  const { t } = useTranslation();
   const { setHintLevel, prefill, runCommand, controlMode } = useGameStore();
   const typing = controlMode === "terminal";
   const hint = getHint(battle.git, battle.combat, { cli: typing });
@@ -58,9 +59,9 @@ function HintPopover({ battle }: { battle: Battle }) {
     >
       <div className="flex items-start justify-between gap-2">
         <p className="text-xs font-bold text-amber-300">
-          {showCommand ? t.hintCommand : t.hintConcept}
+          {showCommand ? t("combat.hintCommand") : t("combat.hintConcept")}
         </p>
-        <button type="button" aria-label={strings.common.close} onClick={() => setHintLevel(0)}>
+        <button type="button" aria-label={t("common.close")} onClick={() => setHintLevel(0)}>
           <X className="size-4 text-slate-400 hover:text-slate-100" />
         </button>
       </div>
@@ -71,13 +72,16 @@ function HintPopover({ battle }: { battle: Battle }) {
             <code className="min-w-0 flex-1 truncate bg-slate-950 px-2 py-1 text-emerald-300">
               {hint.command}
             </code>
-            <Button className="text-xs!" onClick={() => (typing ? prefill(hint.command) : void runCommand(hint.command))}>
-              {typing ? t.hintFill : t.hintRun}
+            <Button
+              className="text-xs!"
+              onClick={() => (typing ? prefill(hint.command) : void runCommand(hint.command))}
+            >
+              {typing ? t("combat.hintFill") : t("combat.hintRun")}
             </Button>
           </>
         ) : (
           <Button className="text-xs!" onClick={() => setHintLevel(2)}>
-            {t.hintMore}
+            {t("combat.hintMore")}
           </Button>
         )}
       </div>

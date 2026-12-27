@@ -17,7 +17,7 @@ import {
   Zap,
 } from "lucide-react";
 import { Fragment, type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { strings } from "@/data/strings";
+import { useTranslation } from "react-i18next";
 import { branchCost, hasFreeStash } from "@/engine/combatEngine";
 import {
   type BranchVerb,
@@ -33,8 +33,6 @@ import { type GitState, MAIN, headCommitId, sideBranches, unmergedCommits } from
 import { TEAMMATE_BRANCH, isDiverged, pickableCommit } from "@/engine/remote";
 import { activeCurses } from "@/engine/timeTravel";
 import { type Battle, type LogLine, type TargetVerb, commandRules, useGameStore } from "@/store/gameStore";
-
-const t = strings.terminal;
 
 type CardId = GitVerb | BranchVerb | TimeVerb | RemoteVerb | "unstage";
 
@@ -114,6 +112,7 @@ export function CommandCenter({ battle }: { battle: Battle }) {
 }
 
 function ActionCards({ battle }: { battle: Battle }) {
+  const { t } = useTranslation();
   const { git, combat } = battle;
   const { energy } = combat;
   const disabled = battle.phase !== "player";
@@ -138,7 +137,7 @@ function ActionCards({ battle }: { battle: Battle }) {
     const commands: Partial<Record<CardId, string>> = {
       switch: `git switch -c ${nextBranch(git)}`,
       merge: `git merge ${mergeTarget(git)}`,
-      commit: `git commit -m "${strings.cards.commitMessage}"`,
+      commit: `git commit -m "${t("cards.commitMessage")}"`,
       pop: "git stash pop",
       reset: "git reset --soft HEAD~1",
       revert: `git revert ${curse && curse.id !== headCommitId(git) ? curse.id : "HEAD"}`,
@@ -170,12 +169,12 @@ function ActionCards({ battle }: { battle: Battle }) {
         /** Committing right now would recoil off the locked main. */
         const risky = verb === "commit" && combat.lockedTurns > 0 && git.HEAD === MAIN;
         const label = risky
-          ? strings.cards.lockedMain
+          ? t("cards.lockedMain")
           : verb === "switch"
-            ? strings.cards.switch(nextBranch(git))
+            ? t("cards.switch", { branch: nextBranch(git) })
             : verb === "merge"
-              ? strings.cards.merge(mergeTarget(git))
-              : strings.cards[verb];
+              ? t("cards.merge", { branch: mergeTarget(git) })
+              : t(`cards.${verb}`);
         const active = targeting === verb;
         return (
           <button
@@ -204,17 +203,17 @@ function ActionCards({ battle }: { battle: Battle }) {
                       : "border-slate-700 enabled:hover:border-slate-400"
                   }`
             }`}
-            title={verb === "push" ? strings.cards.pushTitle : tight ? label : undefined}
+            title={verb === "push" ? t("cards.pushTitle") : tight ? label : undefined}
           >
             <span
-              title={strings.cards.cost(cost)}
+              title={t("cards.cost", { n: cost })}
               className={`absolute flex items-center gap-0.5 rounded-full px-1.5 text-xs font-bold ${
                 timeTravel ? "left-1 top-1 leading-4" : "left-1.5 top-1.5 leading-5"
               } ${
                 cost ? "bg-amber-500 text-slate-950" : "bg-slate-700 text-slate-300"
               }`}
             >
-              <Zap className="size-3 fill-current" aria-label={strings.combat.energy} />
+              <Zap className="size-3 fill-current" aria-label={t("combat.energy")} />
               {cost}
             </span>
             <Icon
@@ -242,7 +241,7 @@ function ActionCards({ battle }: { battle: Battle }) {
                   active ? "text-amber-300" : risky ? "text-red-300" : "text-slate-400"
                 } ${tight && !active ? "hidden" : ""}`}
               >
-                {active ? strings.cards.pickTarget : label}
+                {active ? t("cards.pickTarget") : label}
               </span>
             </span>
           </button>
@@ -251,7 +250,7 @@ function ActionCards({ battle }: { battle: Battle }) {
       <button
         type="button"
         disabled={disabled}
-        title={strings.combat.endTurnTitle}
+        title={t("combat.endTurnTitle")}
         onClick={() => void runCommand("end")}
         className={`border-2 border-emerald-400 bg-emerald-500 px-2 font-pixel text-3xl leading-7 text-slate-950 transition enabled:hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50 ${
           timeTravel ? "col-start-9 row-span-2 row-start-1" : ""
@@ -259,7 +258,7 @@ function ActionCards({ battle }: { battle: Battle }) {
           energy < 1 && !disabled ? "animate-target" : ""
         }`}
       >
-        [{strings.combat.endTurn}]
+        [{t("combat.endTurn")}]
       </button>
     </div>
   );
@@ -267,6 +266,7 @@ function ActionCards({ battle }: { battle: Battle }) {
 
 /** Shows the Git command behind the last card, so players pick up the syntax. */
 function CommandTicker({ log, branch }: { log: LogLine[]; branch: string }) {
+  const { t } = useTranslation();
   const lastInput = log.findLastIndex((l) => l.tone === "input");
   const command = log[lastInput]?.text;
   const output = log.slice(lastInput + 1);
@@ -277,11 +277,14 @@ function CommandTicker({ log, branch }: { log: LogLine[]; branch: string }) {
   return (
     <div
       role="status"
-      aria-label={strings.cards.ticker}
+      aria-label={t("cards.ticker")}
       className="shrink-0 border-t border-slate-800 px-4 py-1.5 text-[13px] leading-5"
     >
       <p className="truncate text-slate-100">
-        <span className="text-emerald-400">{t.prompt(log[lastInput]?.branch ?? branch)}</span> {command}
+        <span className="text-emerald-400">
+          {t("terminal.prompt", { branch: log[lastInput]?.branch ?? branch })}
+        </span>{" "}
+        {command}
       </p>
       <p className="truncate" title={text}>
         {shown.map((l) => (
@@ -295,6 +298,7 @@ function CommandTicker({ log, branch }: { log: LogLine[]; branch: string }) {
 }
 
 function Terminal({ battle }: { battle: Battle }) {
+  const { t } = useTranslation();
   const { input, focusTick, history, setInput, runCommand, print } = useGameStore();
   const inputRef = useRef<HTMLInputElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
@@ -346,13 +350,15 @@ function Terminal({ battle }: { battle: Battle }) {
         <div
           ref={logRef}
           role="log"
-          aria-label={t.label}
+          aria-label={t("terminal.label")}
           className="h-full overflow-y-auto supports-[height:round(down,1px,1px)]:h-[round(down,100%,20px)]"
         >
           {battle.log.map((l) => (
             <p key={l.id} className={`whitespace-pre-wrap ${TONE[l.tone]}`}>
               {l.tone === "input" && (
-                <span className="text-emerald-400">{t.prompt(l.branch ?? MAIN)} </span>
+                <span className="text-emerald-400">
+                  {t("terminal.prompt", { branch: l.branch ?? MAIN })}{" "}
+                </span>
               )}
               {l.text}
             </p>
@@ -360,7 +366,9 @@ function Terminal({ battle }: { battle: Battle }) {
         </div>
       </div>
       <label className="flex shrink-0 items-center gap-2 border-t border-slate-800 pt-1.5">
-        <span className="whitespace-nowrap text-emerald-400">{t.prompt(battle.git.HEAD)}</span>
+        <span className="whitespace-nowrap text-emerald-400">
+          {t("terminal.prompt", { branch: battle.git.HEAD })}
+        </span>
         <input
           ref={inputRef}
           value={input}
@@ -370,8 +378,8 @@ function Terminal({ battle }: { battle: Battle }) {
           }}
           onKeyDown={onKeyDown}
           readOnly={busy}
-          aria-label={t.label}
-          placeholder={busy ? t.waiting : t.placeholder}
+          aria-label={t("terminal.label")}
+          placeholder={busy ? t("terminal.waiting") : t("terminal.placeholder")}
           autoComplete="off"
           autoCapitalize="off"
           autoCorrect="off"

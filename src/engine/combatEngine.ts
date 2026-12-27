@@ -60,10 +60,9 @@ export const CURSE_DAMAGE = 8;
 /** What `git revert` gives back. */
 export const REVERT_HEAL = 12;
 
+/** Data only: the names and descriptions players read are in `src/i18n`, keyed by `id`. */
 export interface Relic {
   id: string;
-  name: string;
-  description: string;
   sprite: string;
   /** Extra damage for each clean commit that contains an attack file. */
   cleanCommitBonus?: number;
@@ -126,8 +125,8 @@ export type EnemyAction =
   | { type: "teammate_fix"; message: string; files: FileSpec[] };
 
 export interface EnemyIntent {
-  label: string;
-  description: string;
+  /** Which move this is: its label and description are in `src/i18n` under this id. */
+  id: string;
   actions: EnemyAction[];
 }
 
@@ -142,7 +141,8 @@ export interface EnemyConfig {
   /** Loops forever. */
   turnPattern: EnemyIntent[];
   /** Second phase: replaces the pattern once HP falls to this share of the maximum. */
-  enrage?: { below: number; label?: string; turnPattern: EnemyIntent[] };
+  /** `id` names the phase's banner in `src/i18n`, when it has its own. */
+  enrage?: { below: number; id?: string; turnPattern: EnemyIntent[] };
 }
 
 export interface EnemyState extends EnemyConfig {
@@ -151,18 +151,15 @@ export interface EnemyState extends EnemyConfig {
 }
 
 export type Reward =
-  | { type: "maxHp"; amount: number; label: string }
-  | { type: "relic"; relic: Relic; label: string }
-  | { type: "forge"; label: string }
-  | { type: "victory"; label: string };
+  | { type: "maxHp"; amount: number }
+  | { type: "relic"; relic: Relic }
+  | { type: "forge" }
+  | { type: "victory" };
 
 interface NodeBase {
   id: string;
   /** Position on the map, such as "2A". */
   step: string;
-  title: string;
-  subtitle: string;
-  briefing: string;
   /** Completing any one of these opens the node. Empty = open from the start. */
   requires: string[];
   commands: string[];
@@ -238,7 +235,7 @@ export type CombatEvent = {
   | { type: "guard"; amount: number }
   | { type: "lock"; turns: number }
   | { type: "conflict"; file: string; git: GitState }
-  | { type: "enrage"; label?: string }
+  | { type: "enrage"; id?: string }
   | { type: "sync"; damage: number; absorbed: number; gained: number }
   | { type: "heal"; amount: number }
   | { type: "remote"; message: string; git: GitState }
@@ -710,7 +707,7 @@ export function resolveEndTurn(
   const { enrage, maxHp } = next.enemy;
   const enraging = !combat.enraged && enrage !== undefined && enemyHp <= maxHp * enrage.below;
   if (enraging) {
-    events.push({ type: "enrage", label: enrage.label, playerHp, enemyHp, block: next.block, enemyBlock });
+    events.push({ type: "enrage", id: enrage.id, playerHp, enemyHp, block: next.block, enemyBlock });
   }
   const enraged = combat.enraged || enraging;
   const patternStart = enraging ? turn : combat.patternStart;

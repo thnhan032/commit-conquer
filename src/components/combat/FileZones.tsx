@@ -1,20 +1,14 @@
+import type { TFunction } from "i18next";
 import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
 import { Archive, FileCheck, FolderOpen, HeartPulse, Layers, Shield, Sword, Trash2, TriangleAlert, Zap } from "lucide-react";
 import type { ReactNode } from "react";
 import { FileFlash } from "@/components/combat/Vfx";
 import { fileStat } from "@/data/fileStats";
-import { strings } from "@/data/strings";
-import {
-  BUFF_MULTIPLIER,
-  POISON_DAMAGE,
-  RESTORE_ALL_COST,
-  STAGING_CAP,
-} from "@/engine/combatEngine";
+import { useTranslation } from "react-i18next";
+import { BUFF_MULTIPLIER, POISON_DAMAGE, RESTORE_ALL_COST, STAGING_CAP } from "@/engine/combatEngine";
 import { isValidTarget, targetCommand, useGameStore } from "@/store/gameStore";
 import { type GameFile, type GitState, dirtyFiles, isRestorable } from "@/engine/gitSimulator";
 import { stashedFiles } from "@/engine/timeTravel";
-
-const t = strings.combat;
 
 const CARD = {
   weapon: { style: "border-orange-600 bg-orange-950 text-orange-200", Icon: Sword },
@@ -42,28 +36,29 @@ export function FileZones({
   /** Shows the Stash Vault. */
   timeTravel: boolean;
 }) {
+  const { t } = useTranslation();
   return (
     <LayoutGroup>
       <div className="grid min-h-0 grid-cols-2 divide-x divide-slate-800 border-r border-slate-800">
         <Zone
-          title={t.workingDir}
+          title={t("combat.workingDir")}
           icon={<FolderOpen className="size-4 text-amber-300" aria-hidden />}
           capacity={capacity}
-          capacityTitle={t.capacityTitle}
+          capacityTitle={t("combat.capacityTitle")}
           files={dirtyFiles(git)}
-          empty={t.workingEmpty}
+          empty={t("combat.workingEmpty")}
           zone="working"
           extra={timeTravel && <StashVault files={stashedFiles(git)} />}
           statusTick={statusTick}
           atk={atk}
         />
         <Zone
-          title={t.staging}
+          title={t("combat.staging")}
           icon={<Layers className="size-4 text-sky-300" aria-hidden />}
           capacity={STAGING_CAP}
-          capacityTitle={t.stagingCapacityTitle}
+          capacityTitle={t("combat.stagingCapacityTitle")}
           files={git.stagingArea}
-          empty={t.stagingEmpty}
+          empty={t("combat.stagingEmpty")}
           zone="staging"
           statusTick={statusTick}
           atk={atk}
@@ -93,11 +88,16 @@ interface ZoneProps {
 
 /** How many files are safely out of the enemy's reach. */
 function StashVault({ files }: { files: GameFile[] }) {
+  const { t } = useTranslation();
   return (
     <span
       role="status"
-      aria-label={t.stashVaultCount(files.length)}
-      title={t.stashVaultTitle(files.map((f) => f.name).join(", "))}
+      aria-label={t("combat.stashVaultCount", { count: files.length })}
+      title={
+        files.length
+          ? t("combat.stashVaultTitle", { files: files.map((f) => f.name).join(", ") })
+          : t("combat.stashVaultEmpty")
+      }
       className={`ml-auto flex shrink-0 items-center gap-1 border px-1 leading-4 tabular-nums ${
         files.length
           ? "border-violet-400 bg-violet-950 text-violet-200"
@@ -105,7 +105,7 @@ function StashVault({ files }: { files: GameFile[] }) {
       }`}
     >
       <Archive className="size-3.5" aria-hidden />
-      <span className="max-2xl:hidden">{t.stashVault}</span>
+      <span className="max-2xl:hidden">{t("combat.stashVault")}</span>
       {files.length}
     </span>
   );
@@ -164,6 +164,7 @@ function Zone({
 
 /** Offered while the `git restore` card is active and there is more than one file to clean. */
 function RestoreAllButton({ files }: { files: GameFile[] }) {
+  const { t } = useTranslation();
   const show = useGameStore((s) => s.targeting === "restore");
   const energy = useGameStore((s) => s.battle?.combat.energy ?? 0);
   const runCommand = useGameStore((s) => s.runCommand);
@@ -172,23 +173,27 @@ function RestoreAllButton({ files }: { files: GameFile[] }) {
     <button
       type="button"
       disabled={energy < RESTORE_ALL_COST}
-      title={energy < RESTORE_ALL_COST ? strings.parser.notEnoughEnergy(RESTORE_ALL_COST, energy) : "git restore ."}
+      title={
+        energy < RESTORE_ALL_COST
+          ? t("parser.notEnoughEnergy", { cost: RESTORE_ALL_COST, energy })
+          : "git restore ."
+      }
       onClick={() => void runCommand("git restore .")}
       className="mx-2 mt-2 shrink-0 border border-amber-400 bg-amber-500 px-2 py-1 text-xs font-bold text-slate-950 transition-colors enabled:hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50"
     >
-      [{t.restoreAll(RESTORE_ALL_COST)}]
+      [{t("combat.restoreAll", { cost: RESTORE_ALL_COST })}]
     </button>
   );
 }
 
 /** What the player cannot tell from the card alone. */
-function noteFor(file: GameFile): string | undefined {
-  if (file.status === "buff") return t.buffInfo(BUFF_MULTIPLIER);
-  if (file.status === "trash") return t.trashWarning;
+function noteFor(file: GameFile, t: TFunction): string | undefined {
+  if (file.status === "buff") return t("combat.buffInfo", { n: BUFF_MULTIPLIER });
+  if (file.status === "trash") return t("combat.trashWarning");
   if (file.status !== "poisoned") return undefined;
-  const warning = t.poisonWarning(POISON_DAMAGE);
+  const warning = t("combat.poisonWarning", { n: POISON_DAMAGE });
   return file.restoresTo && file.restoresTo !== "clean"
-    ? `${warning} ${t.restoresTo(strings.fileTag[file.restoresTo])}`
+    ? `${warning} ${t("combat.restoresTo", { kind: t(`fileTag.${file.restoresTo}`) })}`
     : warning;
 }
 
@@ -200,13 +205,14 @@ interface FileCardProps {
 }
 
 function FileCard({ file, statusTick, atk, zone }: FileCardProps) {
+  const { t } = useTranslation();
   const targeting = useGameStore((s) =>
     s.targeting && (s.targeting === "unstage") === (zone === "staging") ? s.targeting : null,
   );
   const runCommand = useGameStore((s) => s.runCommand);
   const isTarget = targeting !== null && isValidTarget(targeting, file);
   const { style, Icon } = CARD[file.status];
-  const note = noteFor(file);
+  const note = noteFor(file, t);
   // A staged card only reacts to being slipped in, so a cleanse is not replayed after moving.
   const flash = useGameStore((s) => {
     const fx = s.battle?.fx;
@@ -218,7 +224,7 @@ function FileCard({ file, statusTick, atk, zone }: FileCardProps) {
   const vanishing = flash === "cleansed" && isRestorable(file);
   return (
     <motion.li
-      title={`${file.name} (${strings.fileTag[file.status]})${note ? `\n${note}` : ""}`}
+      title={`${file.name} (${t(`fileTag.${file.status}`)})${note ? `\n${note}` : ""}`}
       layout
       layoutId={file.id}
       initial={{ opacity: 0, scale: 0.8 }}

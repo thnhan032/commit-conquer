@@ -1,4 +1,4 @@
-import { strings } from "@/data/strings";
+import { t } from "@/i18n";
 import {
   type AttackOptions,
   type CombatState,
@@ -40,7 +40,6 @@ const LOW_HP = 0.5;
 
 /** Suggest the next sensible step from the repo, the energy left and the enemy intent. */
 export function getHint(git: GitState, combat: CombatState, options: AttackOptions = {}): Hint {
-  const t = strings.hints;
   const { player, energy, block } = combat;
   const find = (status: string) => git.workingDir.find((f) => f.status === status);
   const staged = (status: string) => git.stagingArea.some((f) => f.status === status);
@@ -64,31 +63,32 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
     const wins = resolvePush(combat, unpushedCommits(ours), options).combat.status === "won";
     const guard = !armored && !wins && incomingDamage(combat) - block >= SHIELD_BLOCK;
     return guard
-      ? { concept: t.resolveTheirs, command: "resolve theirs" }
-      : { concept: t.resolveOurs, command: "resolve ours" };
+      ? { concept: t("hints.resolveTheirs"), command: "resolve theirs" }
+      : { concept: t("hints.resolveOurs"), command: "resolve ours" };
   }
 
   // Only Chapter 3 enemies do any of this, so earlier chapters never reach these hints.
   const { intent } = combat.enemy;
   const corrupting = intent.actions.some((a) => a.type === "corrupt_working_dir");
   const exposed = corrupting && git.workingDir.some(isUseful);
-  const stash: Hint = { concept: t.stash, command: "git stash" };
+  const stash: Hint = { concept: t("hints.stash"), command: "git stash" };
   // A free stash still works with no Energy left.
-  if (energy < 1) return exposed && hasFreeStash(player) ? stash : { concept: t.end, command: "end" };
+  if (energy < 1)
+    return exposed && hasFreeStash(player) ? stash : { concept: t("hints.end"), command: "end" };
 
   const waiting = unpushedCommits(git);
   const diverged = isDiverged(git);
   const canPush = !diverged && !git.pushLocked;
   const preview = resolvePush(combat, waiting, { ...options, rebased: git.rebased }).combat;
-  if (canPush && waiting.length && preview.status === "won") return push(t.lethal);
+  if (canPush && waiting.length && preview.status === "won") return push(t("hints.lethal"));
 
   const fix = pickableCommit(git);
   if (fix && git.unlocked?.includes("cherry-pick")) {
-    return { concept: t.cherryPick, command: `git cherry-pick ${fix.id}` };
+    return { concept: t("hints.cherryPick"), command: `git cherry-pick ${fix.id}` };
   }
   if (diverged && git.unlocked) {
     // Two or more waiting commits make the bigger combo worth more than the block.
-    if (isCombo(waiting) && !git.rebased) return { concept: t.rebase, command: "git rebase main" };
+    if (isCombo(waiting) && !git.rebased) return { concept: t("hints.rebase"), command: "git rebase main" };
     // With one commit waiting and a whole turn left, a second one sets that rebase up.
     const second =
       waiting.length === 1 &&
@@ -96,24 +96,24 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
       energy >= MAX_ENERGY &&
       incomingDamage(combat) <= block &&
       (git.stagingArea.length > 0 || git.workingDir.some((f) => f.status === "weapon"));
-    if (!second) return { concept: t.pull, command: "git pull" };
+    if (!second) return { concept: t("hints.pull"), command: "git pull" };
   }
 
   const cursed = activeCurses(git).at(-1);
   if (cursed) {
     const ref = headCommitId(git) === cursed.id ? "HEAD" : cursed.id;
-    return { concept: t.revert, command: `git revert ${ref}` };
+    return { concept: t("hints.revert"), command: `git revert ${ref}` };
   }
   const hexed = localCommits(git).findLast((c) => c.curse);
   if (hexed) {
     if (hexed.branch !== git.HEAD) {
-      return { concept: t.resetBranch, command: `git switch ${hexed.branch}` };
+      return { concept: t("hints.resetBranch"), command: `git switch ${hexed.branch}` };
     }
     const undone = resetSoft(git);
     if (undone.commit) {
       return undone.git.stagingArea.length <= STAGING_CAP
-        ? { concept: t.reset, command: "git reset --soft HEAD~1" }
-        : { concept: t.resetRoom, command: `git restore --staged ${git.stagingArea[0].name}` };
+        ? { concept: t("hints.reset"), command: "git reset --soft HEAD~1" }
+        : { concept: t("hints.resetRoom"), command: `git restore --staged ${git.stagingArea[0].name}` };
     }
   }
   const stashCost = hasFreeStash(player) ? 0 : 1;
@@ -127,29 +127,29 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
   // Popping is only worth it with the Energy left to add and commit what comes back.
   const armed = [...git.workingDir, ...git.stagingArea].some((f) => f.status === "weapon");
   if (!corrupting && !armed && energy >= MAX_ENERGY && stashedFiles(git).length) {
-    return { concept: t.pop, command: "git stash pop" };
+    return { concept: t("hints.pop"), command: "git stash pop" };
   }
 
   // Files left unstaged when a wipe lands are lost, so get them into a commit.
   if (combat.enemy.intent.actions.some((a) => a.type === "wipe_working_dir")) {
     const useful = git.workingDir.find(isUseful);
     const room = git.stagingArea.length < STAGING_CAP;
-    if (useful && room && energy >= 2) return add(t.beatWipe, useful.name);
+    if (useful && room && energy >= 2) return add(t("hints.beatWipe"), useful.name);
     if (git.stagingArea.length && !git.stagingArea.some(isRestorable)) {
-      return { concept: t.beatWipe, command: `git commit -m "${t.sampleMessage}"` };
+      return { concept: t("hints.beatWipe"), command: `git commit -m "${t("hints.sampleMessage")}"` };
     }
   }
 
   const threatened = incomingDamage(combat) > block;
   const blockWaiting = canPush && preview.block > block;
-  if (threatened && blockWaiting && energy === 1) return push(t.pushBlock);
+  if (threatened && blockWaiting && energy === 1) return push(t("hints.pushBlock"));
 
   // A bad file in the Staging Area would spoil the next commit. Poison goes first.
   const stagedBad =
     git.stagingArea.find((f) => f.status === "poisoned") ?? git.stagingArea.find(isRestorable);
   if (stagedBad) {
     return {
-      concept: stagedBad.status === "poisoned" ? t.unstagePoison : t.unstageTrash,
+      concept: stagedBad.status === "poisoned" ? t("hints.unstagePoison") : t("hints.unstageTrash"),
       command: `git restore --staged ${stagedBad.name}`,
     };
   }
@@ -165,21 +165,28 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
     const newBranch = toBranch && onMain && !side.length;
     const commitCost = 1 + (newBranch ? branchCost(player) : 0);
     if (energy > commitCost && git.stagingArea.length < STAGING_CAP && !staged("shield")) {
-      if (staged("weapon") && !staged("buff") && buff) return add(t.pairBuff, buff.name);
-      if (staged("buff") && !staged("weapon") && weapon) return add(t.pairBuff, weapon.name);
+      if (staged("weapon") && !staged("buff") && buff) return add(t("hints.pairBuff"), buff.name);
+      if (staged("buff") && !staged("weapon") && weapon) return add(t("hints.pairBuff"), weapon.name);
       // These fights are long: fill the commit while there is still Energy to make it.
-      if (git.unlocked && weapon) return add(t.fillCommit, weapon.name);
+      if (git.unlocked && weapon) return add(t("hints.fillCommit"), weapon.name);
     }
-    if (energy < commitCost) return { concept: t.holdStaged, command: "end" };
+    if (energy < commitCost) return { concept: t("hints.holdStaged"), command: "end" };
     if (newBranch) {
-      return { concept: locked ? t.branchLocked : t.branchArmor, command: "git switch -c hotfix" };
+      return {
+        concept: locked ? t("hints.branchLocked") : t("hints.branchArmor"),
+        command: "git switch -c hotfix",
+      };
     }
     if (toBranch && onMain) {
-      return { concept: locked ? t.branchLocked : t.branchArmor, command: `git switch ${side[0]}` };
+      return {
+        concept: locked ? t("hints.branchLocked") : t("hints.branchArmor"),
+        command: `git switch ${side[0]}`,
+      };
     }
     // Nothing forces a branch, so do not leave a lone commit where it still needs a merge.
-    if (!toBranch && !onMain && !pending) return { concept: t.backToMain, command: "git switch main" };
-    return { concept: t.commit, command: `git commit -m "${t.sampleMessage}"` };
+    if (!toBranch && !onMain && !pending)
+      return { concept: t("hints.backToMain"), command: "git switch main" };
+    return { concept: t("hints.commit"), command: `git commit -m "${t("hints.sampleMessage")}"` };
   }
 
   // Poison costs more every turn it stays, so it comes before everything else.
@@ -187,11 +194,11 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
   const poison = find("poisoned");
   if (poison) {
     if (bad.length >= 2 && energy >= RESTORE_ALL_COST) {
-      return { concept: t.restoreAll, command: "git restore ." };
+      return { concept: t("hints.restoreAll"), command: "git restore ." };
     }
     const infected = poison.restoresTo && poison.restoresTo !== "clean";
     return {
-      concept: infected ? t.restoreInfected : t.restorePoison,
+      concept: infected ? t("hints.restoreInfected") : t("hints.restorePoison"),
       command: `git restore ${poison.name}`,
     };
   }
@@ -202,34 +209,37 @@ export function getHint(git: GitState, combat: CombatState, options: AttackOptio
     const breaks = unmergedCommits(git, pending).some((c) => c.files.some((x) => x.status === "weapon"));
     if (!armored || breaks || !weapon) {
       return onMain
-        ? { concept: t.merge, command: `git merge ${pending}` }
-        : { concept: t.backToMerge, command: "git switch main" };
+        ? { concept: t("hints.merge"), command: `git merge ${pending}` }
+        : { concept: t("hints.backToMerge"), command: "git switch main" };
     }
   }
 
   // A full add, commit, push needs the whole turn, so blocking has to come first.
   const heavy = incomingDamage(combat) - block >= SHIELD_BLOCK;
   if (heavy && !blockWaiting && !locked && shield && energy >= MAX_ENERGY) {
-    return add(t.addShield, shield.name);
+    return add(t("hints.addShield"), shield.name);
   }
 
   // Clear trash once it would keep new files from being drawn.
   const total = dirtyFiles(git).length;
   const cap = workingDirCap(player);
   if (bad.length && (total >= cap || (energy === 1 && total + 3 > cap))) {
-    return { concept: t.restoreTrash, command: `git restore ${bad[0].name}` };
+    return { concept: t("hints.restoreTrash"), command: `git restore ${bad[0].name}` };
   }
   // Push ends the turn, so with a full turn left there is room to stack one more commit first.
   const roomForMore = energy >= MAX_ENERGY && weapon !== undefined;
-  if (bursting && (!roomForMore || locked)) return push(t.pushBurst);
-  if (canPush && isCombo(waiting) && !roomForMore) return push(t.pushCombo);
-  if (threatened && blockWaiting && !roomForMore) return push(t.pushBlock);
+  if (bursting && (!roomForMore || locked)) return push(t("hints.pushBurst"));
+  if (canPush && isCombo(waiting) && !roomForMore) return push(t("hints.pushCombo"));
+  if (threatened && blockWaiting && !roomForMore) return push(t("hints.pushBlock"));
 
   const heal = find("heal");
-  if (heal && player.hp < player.maxHp * LOW_HP) return add(t.addHeal, heal.name);
-  if (weapon) return add(t.addAttack, weapon.name);
-  if (canPush && waiting.length) return push(t.push);
+  if (heal && player.hp < player.maxHp * LOW_HP) return add(t("hints.addHeal"), heal.name);
+  if (weapon) return add(t("hints.addAttack"), weapon.name);
+  if (canPush && waiting.length) return push(t("hints.push"));
   const other = shield ?? heal ?? buff;
-  if (other) return add(t.addAny, other.name);
-  return { concept: git.pushLocked && waiting.length ? t.pushLocked : t.endIdle, command: "end" };
+  if (other) return add(t("hints.addAny"), other.name);
+  return {
+    concept: git.pushLocked && waiting.length ? t("hints.pushLocked") : t("hints.endIdle"),
+    command: "end",
+  };
 }

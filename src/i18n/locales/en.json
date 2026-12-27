@@ -1,0 +1,1097 @@
+{
+  "meta": {
+    "title": "Commit & Conquer",
+    "description": "A turn-based RPG that teaches Git to vibe coders"
+  },
+  "fileStat": {
+    "clean": "clean",
+    "weapon": "{{n}} DMG",
+    "shield": "{{n}} Block",
+    "buff": "x{{n}} ATK",
+    "heal": "+{{n}} HP",
+    "trash": "-50%",
+    "poisoned": "Poison {{n}}"
+  },
+  "fileTag": {
+    "clean": "clean",
+    "weapon": "attack",
+    "shield": "defense",
+    "buff": "buff",
+    "heal": "heal",
+    "trash": "trash",
+    "poisoned": "poisoned"
+  },
+  "parser": {
+    "unclosedQuote": "Error: you opened a quote but never closed it.",
+    "unclosedQuoteHint": "Try: git commit -m \"your commit message\"",
+    "notGit": "\"{{cmd}}\" is not a Git command.",
+    "notGitHint": "Commands start with git, or type end to finish your turn.",
+    "missingVerb": "What should git do? The command is missing an action.",
+    "unknownVerb": "\"git {{verb}}\" is not unlocked in Chapter {{chapter}} (or is misspelled).",
+    "unsupportedFlag": "\"{{cmd}}\" does not support the \"{{flag}}\" option.",
+    "switchNeedsName": "\"{{cmd}}\" needs exactly one branch name.",
+    "switchHint": "Try: git switch -c hotfix to create a branch, git switch main to go back.",
+    "branchExists": "Branch \"{{branch}}\" already exists.",
+    "branchExistsHint": "Switch to it with: git switch {{branch}}",
+    "branchNameBad": "\"{{branch}}\" cannot be a branch name (12 characters at most, no spaces).",
+    "created": "Switched to a new branch '{{branch}}'",
+    "switched": "Switched to branch '{{branch}}'",
+    "alreadyOn": "You are already on branch \"{{branch}}\".",
+    "noBranch": "There is no branch named \"{{branch}}\".",
+    "noBranchHint": "Create it with: git switch -c {{branch}}",
+    "checkoutFile": "\"{{file}}\" is a file, not a branch. The game restores files with git restore.",
+    "mergeNeedsName": "git merge needs exactly one branch name.",
+    "mergeHint": "Try: git switch main, then git merge hotfix",
+    "mergeNotOnMain": "You are on \"{{branch}}\". git merge brings changes INTO the current branch.",
+    "mergeNotOnMainHint": "The game only merges into main: git switch main first.",
+    "mergeSelf": "You cannot merge main into itself.",
+    "mergeUpToDate": "Already up to date. main has every commit from \"{{branch}}\".",
+    "mergeUpToDateHint": "Commit more on that branch first: git switch {{branch}}",
+    "burstReady": "MERGE BURST ready: git push to deal 40% more damage.",
+    "conflict": "CONFLICT (content): Merge conflict in {{file}}",
+    "conflictAhead": "main has new changes in {{file}}: your next merge will conflict.",
+    "mergeUnfinished": "A merge is in progress. Resolve the conflict first.",
+    "resolveHint": "Type: resolve ours (keep the new branch) or resolve theirs (keep main)",
+    "resolveNothing": "There is no conflict to resolve.",
+    "resolveUsage": "resolve needs exactly one side.",
+    "resolvedOurs": "Kept the code from '{{branch}}'. Merge done, the commits get Merge Burst.",
+    "resolvedTheirs": "Kept the code on main. Merge done: no Burst, but you gain block.",
+    "pushOffMain": "You are on \"{{branch}}\". The game only pushes main.",
+    "pushOffMainHint": "git switch main, git merge that branch, then git push.",
+    "pushNothingMergeHint": "Your commit is on branch {{branch}}: git switch main, then git merge {{branch}}",
+    "stashed": "Stored in the Stash Vault: {{file}}",
+    "stashLeftovers": "git stash only stores good files. Trash and poisoned files stay behind.",
+    "stashNothing": "There is no good file to stash.",
+    "stashHint": "Usage: git stash to store, git stash pop to get it back.",
+    "stashUnknown": "\"git stash {{action}}\" is not in the game.",
+    "popped": "Taken back from the Stash Vault: {{file}}",
+    "popBonus": "The weapon you took back gets +{{n}} ATK if you commit it this turn.",
+    "popEmpty": "The Stash Vault is empty.",
+    "popEmptyHint": "Store files first with git stash.",
+    "resetForm": "The game has only one form of reset: git reset --soft HEAD~1",
+    "resetHard": "git reset --hard would delete your changes, so the game blocked it.",
+    "resetHint": "Use --soft to undo the commit and keep its files in the Staging Area.",
+    "resetNothing": "There is no unpushed commit to undo on this branch.",
+    "resetNothingHint": "Do not reset a pushed commit. To undo it, use git revert.",
+    "resetOtherBranchHint": "The cursed commit is on branch {{branch}}: git switch {{branch}} first.",
+    "resetShared": "Branch {{branch}} has built on this commit, so the game will not undo it.",
+    "resetSharedHint": "Undo it from that branch, or keep the commit.",
+    "resetNoRoom": "The Staging Area has no room for the commit's files.",
+    "resetNoRoomHint": "Commit or git restore --staged some files first.",
+    "reset": "Undid commit {{id}}. Files are back in the Staging Area: {{file}}",
+    "resetMerge": "Undid merge {{id}}. The branch's commits are still on that branch.",
+    "resetCurse": "The curse left with the commit: your files are intact.",
+    "revertForm": "git revert needs to know which commit to undo.",
+    "revertNothing": "There is no cursed commit on origin/main to revert.",
+    "revertNothingHint": "For a commit you have not pushed, use git reset --soft HEAD~1.",
+    "revertHeadIsLocal": "HEAD is your own commit. The cursed commit is {{id}}.",
+    "revertUnknown": "\"{{ref}}\" is not a cursed commit.",
+    "reverted": "[main {{id}}] Revert {{target}}: now on origin/main, its curse is lifted.",
+    "revertHeals": "The revert commit heals you for up to {{n}} HP.",
+    "statusStash": "The Stash Vault holds: {{file}}",
+    "statusCurse": "origin/main is cursed ({{id}}): you lose {{n}} HP every turn. Remove it with git revert.",
+    "statusCursedCommit": "An unpushed commit is cursed. Undo it with git reset --soft HEAD~1.",
+    "statusHexed": "A curse is waiting: your next commit will be cursed.",
+    "committedCursed": "This commit is CURSED! Do not push it: git reset --soft HEAD~1, then commit again.",
+    "noEnergy": "Out of Energy! Press [End turn] (or type end).",
+    "notEnoughEnergy": "This command needs {{cost}} Energy but you only have {{energy}}.",
+    "energyHint": "add and restore cost 1 Energy per file. restore . and restore --staged . always cost 2.",
+    "endArgs": "To end your turn, just type: end",
+    "ended": "You end your turn.",
+    "statusArgs": "git status takes nothing after it. Just type: git status",
+    "stagedHeader": "Staged, ready to commit:",
+    "unstagedHeader": "Changes not staged:",
+    "treeClean": "Working Directory is clean, nothing to commit.",
+    "statusSummary": "No dangerous files. {{unstaged}} waiting for add, {{staged}} waiting for commit.",
+    "addNothing": "git add needs to know which file to stage.",
+    "addNothingHint": "Try: git add <file>, or git add . to stage everything",
+    "addDotEmpty": "There is nothing in the Working Directory to stage.",
+    "addDotEmptyHint": "If you have already staged, the next step is git commit.",
+    "alreadyStaged": "\"{{file}}\" is already in the Staging Area.",
+    "alreadyStagedHint": "Pack it up with: git commit -m \"...\"",
+    "noChange": "\"{{file}}\" has no changes since the last commit.",
+    "noSuchFile": "No \"{{file}}\" in the Working Directory.",
+    "noSuchFileHint": "Type git status to see the exact file names, or press Tab to complete.",
+    "didYouMean": "Did you mean \"{{file}}\"?",
+    "stagingFull": "The Staging Area is full ({{cap}}/{{cap}})! git commit a tidy Atomic Commit before adding more.",
+    "stagingRoom": "The Staging Area has room for only {{room}} ({{cap}} files per commit at most). Add fewer files.",
+    "stagedPartly": "Staged only {{n}}/{{total}} files because the Staging Area holds at most {{cap}}.",
+    "staged": "Added to the Staging Area: {{file}}",
+    "stagedPoison": "Careful: you just staged a poisoned file! A commit with it backfires.",
+    "stagedTrash": "You staged trash too. Each trash file cuts the commit's power by 50%.",
+    "commitNoMessage": "A commit needs a message describing the change.",
+    "commitEmptyMessage": "The commit message is empty. Say briefly what you did.",
+    "commitHint": "Usage: git commit -m \"add sword\"",
+    "commitUnquoted": "A message with spaces must be inside double quotes.",
+    "commitUnquotedHint": "Try: git commit -m \"{{message}}\"",
+    "commitNothingStaged": "The Staging Area is empty, so there is nothing to commit.",
+    "commitNothingStagedHint": "A commit only takes staged files. Run git add <file> first.",
+    "commitTreeCleanHint": "Everything is committed. Use git push to strike!",
+    "committedPoison": "This commit is POISONED: pushing it does nothing and deals 15 HP to you.",
+    "committedTrash": "This commit has trash in it, so it is weaker.",
+    "pushHint": "Just type: git push",
+    "pushTarget": "No push target \"{{target}}\". This repo only has origin main.",
+    "pushNothing": "There is no new commit to push, so you cannot strike yet.",
+    "pushNothingStagedHint": "Your files are staged; one step is missing: git commit -m \"...\"",
+    "pushNothingHint": "The flow is: git add → git commit → git push",
+    "restoreNothing": "git restore needs to know which file to restore.",
+    "restoreNothingHint": "Try: git restore <file>, or git restore . to clean everything",
+    "restoreDotEmpty": "There is no trash or poisoned file in the Working Directory.",
+    "restoreStaged": "\"{{file}}\" is in the Staging Area, and git restore only cleans the Working Directory.",
+    "restoreStagedHint": "Take it out first with git restore --staged <file>.",
+    "unstageNothing": "git restore --staged needs to know which file to unstage.",
+    "unstageHint": "Try: git restore --staged <file>",
+    "unstageEmpty": "The Staging Area is empty, nothing to unstage.",
+    "notStaged": "\"{{file}}\" is not in the Staging Area.",
+    "unstaged": "Removed from the Staging Area: {{file}}",
+    "restoreGood": "\"{{file}}\" is a good file! Restoring it would erase the change you just wrote, so the game blocked it.",
+    "restoreGoodHint": "Real Git will not ask twice, so always check before you restore.",
+    "restored": "Cleansed: {{file}}",
+    "recovered": "Recovered the good file: {{file}}",
+    "restoreDotNote": "The game kept your good files. In real life, git restore . undoes EVERY unstaged change.",
+    "missingVerbHint": "Chapter {{chapter}} has: {{verbs}}",
+    "branchLimit_one": "In this game a repo holds at most {{count}} side branch.",
+    "branchLimit_other": "In this game a repo holds at most {{count}} side branches.",
+    "branchLimitHint": "Reuse an existing branch: git switch {{branches}}",
+    "revertHint": "Try: git revert HEAD",
+    "revertHintId": "Try: git revert HEAD or git revert {{id}}",
+    "onBranchSynced": "On branch {{branch}}. main is up to date with origin/main.",
+    "onBranchAhead_one": "On branch {{branch}}. main has {{count}} commit not yet pushed to origin/main.",
+    "onBranchAhead_other": "On branch {{branch}}. main has {{count}} commits not yet pushed to origin/main.",
+    "merged_one": "Merge branch '{{branch}}' into main: {{count}} commit merged.",
+    "merged_other": "Merge branch '{{branch}}' into main: {{count}} commits merged.",
+    "awaitingMerge_one": "Branch {{branch}}: {{count}} commit waiting to merge into main.",
+    "awaitingMerge_other": "Branch {{branch}}: {{count}} commits waiting to merge into main.",
+    "statusWarning_one": "{{count}} dangerous file. Clean up with git restore <file> before you add.",
+    "statusWarning_other": "{{count}} dangerous files. Clean up with git restore <file> before you add.",
+    "committed_one": "[{{branch}} {{id}}] {{message}} ({{count}} file)",
+    "committed_other": "[{{branch}} {{id}}] {{message}} ({{count}} files)",
+    "pushed_one": "main → origin/main: pushed {{count}} commit!",
+    "pushed_other": "main → origin/main: pushed {{count}} commits!",
+    "behind_one": "REMOTE DIVERGED: origin/main is {{count}} commit ahead. Run git pull before you push.",
+    "behind_other": "REMOTE DIVERGED: origin/main is {{count}} commits ahead. Run git pull before you push.",
+    "pushLockedNote": "Push is locked: you cannot push this turn.",
+    "teammateNote": "teammate/fix has commit {{id}} \"{{message}}\": git cherry-pick {{id}}",
+    "pushRejected": "! [rejected] main -> main (non-fast-forward)",
+    "pushRejectedHint": "origin/main is ahead of you. Run git pull (or git rebase main), then push again.",
+    "pushLocked": "remote: error: GH006: Protected branch. Pushing to main is locked.",
+    "pushLockedHint": "The lock lifts after this turn. Keep committing, then push them together for a Combo.",
+    "pullArgs": "This repo only has origin main to pull from.",
+    "pullHint": "Just type: git pull",
+    "pullUpToDate": "Already up to date.",
+    "pullUpToDateHint": "origin/main is not ahead, so there is nothing to pull (no Energy spent).",
+    "pulled_one": "Pulled {{count}} commit from origin/main. Your unpushed commits were replayed on top.",
+    "pulled_other": "Pulled {{count}} commits from origin/main. Your unpushed commits were replayed on top.",
+    "rebaseArgs": "The game has only one branch to rebase onto.",
+    "rebaseHint": "Type: git rebase main",
+    "rebaseUpToDate": "Current branch is up to date.",
+    "rebaseUpToDateHint": "main is not ahead, so there is nothing to rebase.",
+    "rebaseNothing": "You have no unpushed commit to replay.",
+    "rebaseNothingHint": "Commit first and then rebase, or use git pull to gain block.",
+    "rebased_one": "Rebased {{count}} commit onto the latest main. The next push gets x2.0 if it has 2 or more clean commits.",
+    "rebased_other": "Rebased {{count}} commits onto the latest main. The next push gets x2.0 if it has 2 or more clean commits.",
+    "pickArgs": "git cherry-pick needs exactly one commit.",
+    "pickHint": "Try: git cherry-pick <id> (find the id on the Commit Graph or in git status)",
+    "pickNoBranch": "There is no teammate/fix branch to pick from yet.",
+    "pickNoBranchHint": "A teammate will push a fix during the fight.",
+    "pickDone": "That commit has already been cherry-picked.",
+    "pickDoneHint": "Wait for your teammate to push a new fix.",
+    "pickUnknown": "No commit \"{{ref}}\" to cherry-pick.",
+    "pickFound": "teammate/fix currently has {{id}}.",
+    "picked": "[main {{id}}] {{message}} (cherry-picked from {{from}})"
+  },
+  "hints": {
+    "sampleMessage": "add attack",
+    "resolveOurs": "You have a conflict. Keep the new branch so the commits get Merge Burst (+40% damage).",
+    "resolveTheirs": "A heavy hit is coming. Keep main: give up the Burst and gain block.",
+    "branchLocked": "main is locked: committing straight to it deals 15 HP to you. Move to a side branch first.",
+    "branchArmor": "Only a Merge Burst breaks this armor. Commit attack files on a side branch, then merge.",
+    "holdStaged": "Not enough Energy to commit safely. The files stay in the Staging Area for next turn.",
+    "backToMain": "Nothing forces you to branch. Go back to main and save a merge (0 Energy).",
+    "backToMerge": "A side branch has commits waiting. Go back to main to merge (0 Energy).",
+    "merge": "Merge the branch into main. Merged commits get Merge Burst when pushed.",
+    "pushBurst": "Merge Burst is ready. Push to deal 40% more damage.",
+    "revert": "origin/main is cursed and drains you every turn. Undo a pushed commit with revert.",
+    "reset": "Your latest unpushed commit is cursed. Undo it; the files stay in the Staging Area.",
+    "resetBranch": "The cursed commit is on another branch. Switch there first (0 Energy).",
+    "resetRoom": "Make room in the Staging Area to take back the cursed commit's files.",
+    "stash": "The enemy is about to ruin your Working Directory. Stash the good files before ending the turn.",
+    "pop": "The danger has passed. Pop the stash: weapons committed this turn get extra ATK.",
+    "end": "You are out of Energy. Unpushed commits are kept; push them together later for a Combo.",
+    "endIdle": "Nothing else is worth Energy this turn. End your turn.",
+    "lethal": "Your waiting commits are enough to finish the enemy. Push now!",
+    "pushBlock": "The enemy is about to hit. Block only counts after a push, so push before ending the turn.",
+    "pushCombo": "You have 2 or more clean commits waiting. Push them together for PUSH COMBO x1.5! Pushing ends the turn.",
+    "push": "Nothing left to add. Push to make your commits land and end the turn.",
+    "commit": "Pack the Staging Area into one commit (1 Energy).",
+    "unstagePoison": "A poisoned file is staged. Take it out first, or the whole commit fails and backfires.",
+    "unstageTrash": "Trash is staged, cutting the commit's power by 50%. Take it out first.",
+    "pairBuff": "A buff file doubles the strongest weapon in the SAME commit. Stage them together.",
+    "addShield": "The enemy is about to attack. Spend all 3 Energy to add, commit and push a Block file. Pushing ends the turn.",
+    "addHeal": "Your HP is low. Use a healing file.",
+    "addAttack": "Add an attack file. You can hold this turn's commit and push later for a Combo.",
+    "addAny": "Prepare one more commit for your next push.",
+    "restorePoison": "A poisoned file deals 10 piercing damage when the turn ends and spreads to another file. Cleanse it first (1 Energy).",
+    "restoreAll": "You have 2 or more bad files. git restore . cleans them all for just 2 Energy.",
+    "restoreTrash": "Trash fills your Working Directory (6 files at most), so new files cannot arrive. Clear some.",
+    "restoreInfected": "One of your good files is poisoned. Restore it to use it again and stop the spread.",
+    "fillCommit": "You have Energy to spare: stage one more attack file into this commit.",
+    "cherryPick": "teammate/fix has a golden commit. Cherry-pick it to deal damage at once, no add or commit needed.",
+    "pull": "origin/main is ahead, so a push will be rejected. git pull to sync and gain 8 block.",
+    "rebase": "origin/main is ahead and you have commits waiting. Rebase instead of pull to make the next Push Combo x2.0.",
+    "beatWipe": "The enemy will wipe unstaged files next. Stage and commit your good files now.",
+    "pushLocked": "Push is locked. Commit, end the turn, and push them together next turn for a Combo."
+  },
+  "common": {
+    "hp": "HP",
+    "atk": "ATK",
+    "close": "Close",
+    "cheatsheet": "Git Cheatsheet",
+    "noRelics": "No relics yet",
+    "reward": "Reward",
+    "or": "or"
+  },
+  "menu": {
+    "tagline": "Slay monsters with Git: add, commit, push!",
+    "language": "Language",
+    "chooseMode": "Choose a play mode",
+    "modeNames": {
+      "cards": "Cards",
+      "terminal": "Terminal"
+    },
+    "modeBadgeTitle": "The mode of this run. Change it in the Menu.",
+    "modes": {
+      "cards": "Mouse only. Click cards to run Git commands; good for beginners.",
+      "terminal": "Type the commands for real. Clean commits deal 20% more damage."
+    },
+    "modeNote": "Each mode has its own difficulty and progress.",
+    "continue": "Continue",
+    "newGame": "New game",
+    "progress": "{{done}}/{{total}} stages cleared",
+    "noSave": "Not started",
+    "confirmTitle": "Start over?",
+    "confirmBody": "Your {{mode}} mode progress ({{done}}/{{total}} stages cleared) and rewards will be deleted. The other mode is not affected.",
+    "confirm": "Delete and start over",
+    "cancel": "Cancel"
+  },
+  "map": {
+    "menu": "Menu",
+    "chapter": "Chapter {{n}}: {{title}}",
+    "selectChapter": "Select Chapter",
+    "chapterReset": "Each chapter starts fresh: rewards and HP only count inside that chapter.",
+    "chapterDone": "Completed",
+    "chapterOpen": "Ready",
+    "chapterCurrent": "Viewing",
+    "chapterSoon": "Coming soon",
+    "chapterLocked": "Defeat the Chapter {{n}} boss to unlock.",
+    "chapterProgress": "{{done}}/{{total}} stages",
+    "kinds": {
+      "mob": "Minion",
+      "side": "Side quest",
+      "rest": "Rest stop",
+      "elite": "Mini-boss",
+      "boss": "Boss"
+    },
+    "locked": "Locked",
+    "unlocked": "Ready",
+    "completed": "Completed",
+    "practice": "Commands to practice",
+    "enter": "FIGHT",
+    "replay": "REPLAY",
+    "start": "START",
+    "enterRest": "REST",
+    "restUsed": "USED",
+    "lockedHint": "Clear \"{{titles}}\" to unlock."
+  },
+  "forge": {
+    "intro": "Pick one. The choice lasts until the end of Chapter {{chapter}}.",
+    "stashTitle": "Rest",
+    "stashCommand": "git stash",
+    "stashLore": "Set your unfinished work aside and take a breather.",
+    "heal": "Heal: {{from}} → {{to}} / {{max}} HP",
+    "vitality": "HP is full: Max HP {{from}} → {{to}}",
+    "rebaseTitle": "Forge the keyboard",
+    "rebaseCommand": "git rebase",
+    "rebaseLore": "Rewrite the base of every attack to come.",
+    "attack": "ATK {{from}} → {{to}} for each attack file",
+    "later": "Later",
+    "alreadyFull": "HP is full, no need to rest"
+  },
+  "combat": {
+    "back": "Map",
+    "turn": "Turn {{n}}",
+    "hint": "Hint",
+    "rewind": "Rewind",
+    "rewindTitle": "Restart this stage",
+    "cliBadge": "+{{percent}}% CLI",
+    "cliBadgeTitle": "Bonus for clean commits pushed by typing the commands",
+    "hintConcept": "Hint 1/2: The idea",
+    "hintCommand": "Hint 2/2: The command",
+    "hintMore": "Show the command",
+    "hintFill": "Put it in the terminal",
+    "hintRun": "Run this command",
+    "hero": "Vibe Coder",
+    "enemyBlock": "Enemy armor: absorbs damage until it is broken",
+    "stagedIn": "+{{n}} STAGED",
+    "mergeBurst": "MERGE BURST!",
+    "armorHolds": "needs Merge Burst",
+    "armorBroken": "ARMOR BROKEN!",
+    "burstArmor": "Thick armor: stops every normal hit, only a Merge Burst breaks it",
+    "branchLock": "BRANCH LOCK!",
+    "lockFloat": "🔒 main",
+    "phaseTwo": "PHASE 2!",
+    "pierceNote": "piercing",
+    "mainChanged": "main changed {{file}}",
+    "switchTo": "git switch {{branch}}",
+    "currentBranch": "On branch {{branch}}",
+    "conflictTitle": "⚔️ Conflict: {{file}}",
+    "conflictBody": "main and {{branch}} both changed this file. Which one do you keep to finish the merge?",
+    "keepOurs": "Keep new branch (Ours)",
+    "keepOursNote": "The branch's commits get Merge Burst +{{percent}}%",
+    "keepTheirs": "Keep main (Theirs)",
+    "keepTheirsNote": "No Burst, gain +{{block}} block",
+    "conflictRealGit": "Note: in real Git, while on main, --ours is main: the reverse of the button names here.",
+    "conflictTyped": "Or type: resolve ours · resolve theirs",
+    "nextIntent": "Next",
+    "recoil": "POISON RECOIL!",
+    "miss": "NO EFFECT",
+    "comboBanner": "COMBO x{{n}}!",
+    "gainBlock": "+{{n}} 🛡️",
+    "loseBlock": "-{{n}} 🛡️",
+    "crit": "CRIT!",
+    "gainHp": "+{{n}} HP",
+    "blockedAll": "BLOCKED!",
+    "pierced": "-{{n}} PIERCING POISON!",
+    "restoreAll": "Clean all ({{cost}}⚡)",
+    "capacityTitle": "Trash and poison take up room too. When full, no new files arrive.",
+    "stagingCapacityTitle": "Atomic Commit: 3 files per commit at most. Commit to free up room.",
+    "buffInfo": "⚡ x{{n}} damage for the strongest weapon in the commit. Each buff file boosts only one weapon.",
+    "poisonWarning": "Danger! Left here at end of turn: {{n}} piercing damage and it spreads to 1 clean file.",
+    "trashWarning": "Trash takes up room in the Working Directory and cuts commit power by 50%.",
+    "restoresTo": "git restore gives back the {{kind}} file.",
+    "energy": "Energy",
+    "block": "Block: absorbs damage, lost when your next turn starts",
+    "endTurn": "End turn",
+    "endTurnTitle": "End your turn. Unpushed commits are kept.",
+    "injected": "+{{n}} FILE",
+    "workingDir": "Working Directory",
+    "staging": "Staging Area",
+    "workingEmpty": "No changes",
+    "stagingEmpty": "Empty. Use git add",
+    "graph": "Commit Graph",
+    "legendClean": "clean",
+    "legendTrash": "has trash",
+    "legendPoison": "poisoned",
+    "stashVault": "Stash",
+    "curseTag": "Curse -{{damage}} HP/turn",
+    "hexTag": "Next commit is cursed",
+    "cursed": "CURSE -{{damage}}",
+    "hexed": "CURSED!",
+    "forced": "FORCE PUSH!",
+    "revived": "REVIVED +{{n}} HP",
+    "popBonus": "+{{n}} ATK",
+    "stashedFloat": "STASH {{n}}",
+    "resetFloat": "RESET",
+    "refunded": "+{{n}}⚡",
+    "mainLocked_one": "main locked · {{count}} turn left",
+    "mainLocked_other": "main locked · {{count}} turns left",
+    "synced": "Up to date",
+    "unpushed_other": "{{count}} unpushed",
+    "stashVaultTitle": "Stash Vault, safe from all sabotage: {{files}}",
+    "stashVaultEmpty": "Stash Vault: empty. Store good files with git stash.",
+    "stashVaultCount_one": "The Stash Vault holds {{count}} file",
+    "stashVaultCount_other": "The Stash Vault holds {{count}} files",
+    "corrupted_one": "{{count}} file ruined",
+    "corrupted_other": "{{count}} files ruined",
+    "corruptedNone": "Missed!",
+    "cicd": "CI/CD",
+    "diverged": "REMOTE +1",
+    "pushLockFloat": "PUSH LOCKED",
+    "wiped_one": "{{count}} FILE WIPED",
+    "wiped_other": "{{count}} FILES WIPED",
+    "wipedNone": "MISSED!",
+    "rebaseBanner": "REBASED! COMBO x{{n}}",
+    "divergedBadge": "REMOTE DIVERGED — git pull needed",
+    "pushLockedBadge": "push locked",
+    "rebasedBadge": "Combo x2.0 ready",
+    "rebasedWaiting": "Combo x2.0: needs 2 clean commits"
+  },
+  "terminal": {
+    "prompt": "vibe-coder@{{branch}} $",
+    "label": "Git terminal",
+    "placeholder": "type a git command, or end to finish the turn. Tab completes, ↑↓ history",
+    "waiting": "resolving the turn...",
+    "welcome": "{{enemy}} appears! Use git status to size up the situation.",
+    "combo": "PUSH COMBO! Damage and block x1.5.",
+    "recoil": "Commit {{id}} is poisoned! It backfires for {{n}} HP.",
+    "autoEnd": "git push ends the turn. Leftover Energy is lost.",
+    "enemyInject": "{{enemy}} drops into the Working Directory: {{files}}",
+    "enemyStage": "{{enemy}} sneaks into the Staging Area: {{files}}. Check before you commit!",
+    "enemyArmor": "{{enemy}} adds {{n}} armor.",
+    "armorHit": "Enemy armor absorbs {{n}}.",
+    "curse": "The curse on origin/main (x{{stacks}}) eats {{damage}} HP.",
+    "forced": "{{enemy}} forces cursed commit {{id}} onto origin/main!",
+    "revive": "Backup Copy kicks in: you revive with {{n}} HP.",
+    "refund": "The Ctrl+Z Key refunds {{n}} Energy.",
+    "armorBroken": "Merge Burst shatters {{enemy}}'s armor!",
+    "lockRecoil": "main is locked! Committing straight to it backfires for {{n}} HP.",
+    "guard": "The stable code on main shields you: +{{n}} block.",
+    "enemyConflict": "{{enemy}} edits {{file}} on main. Your next merge will conflict.",
+    "enemyPierce": "{{enemy}} spits piercing poison, you lose {{n}} HP.",
+    "enrage": "{{enemy}} flies into a rage and enters phase two!",
+    "won": "{{enemy}} is defeated!",
+    "lost": "You have fallen...",
+    "strike": "Commit {{id}}: {{effects}}.",
+    "strikeDamage": "{{n}} damage",
+    "strikeBlock": "+{{n}} block",
+    "strikeHeal": "+{{n}} HP",
+    "strikeNothing": "no effect",
+    "poison": "Poison from {{files}} pierces your block, you lose {{n}} HP.",
+    "poisonSpread": "{{file}} is infected!",
+    "enemyAttack": "{{enemy}} attacks, you lose {{lost}} HP.",
+    "enemyAttackBlocked": "{{enemy}} attacks: block stops {{blocked}}, you lose {{lost}} HP.",
+    "corrupt": "{{enemy}} ruins your Working Directory: {{files}}",
+    "corruptMissed": "{{enemy}} strikes the Working Directory but hits no file.",
+    "hex": "{{enemy}} curses commit {{id}}!",
+    "hexPending": "{{enemy}} sets a curse: your next commit will catch it.",
+    "newTurn": "Turn {{turn}}: 3 fresh Energy, block back to {{block}}, new files arrive.",
+    "newTurnFull_one": "Turn {{turn}}: Working Directory is full, you missed {{count}} new file! Clear trash or use some files.",
+    "newTurnFull_other": "Turn {{turn}}: Working Directory is full, you missed {{count}} new files! Clear trash or use some files.",
+    "lock_one": "{{enemy}} locks branch main for {{count}} turn.",
+    "lock_other": "{{enemy}} locks branch main for {{count}} turns.",
+    "enrageLabel": "{{enemy}} flies into a rage: {{label}}",
+    "sync": "Synced with origin/main: +{{block}} block.",
+    "syncStrike": "Synced with origin/main: +{{block}} block, CI/CD deals {{damage}} damage.",
+    "lgtm": "2 LGTM Reviews: +{{n}} HP.",
+    "remote": "{{enemy}} pushes \"{{message}}\" to origin/main. Remote Diverged!",
+    "lockPush": "{{enemy}} locks push: you cannot push next turn.",
+    "wipe": "{{enemy}} wipes your unstaged files: {{files}}",
+    "wipeMissed": "{{enemy}} sweeps the Working Directory, but you had added everything.",
+    "teammate": "A teammate pushes {{id}} \"{{message}}\" to teammate/fix."
+  },
+  "cards": {
+    "status": "Check status",
+    "add": "Pick a file",
+    "commit": "Forge attack",
+    "push": "Strike & End turn",
+    "pushTitle": "Push every waiting commit and end the turn at once. Leftover Energy is lost.",
+    "restore": "Clean up",
+    "unstage": "Unstage",
+    "stash": "Stash good files",
+    "pop": "Take files back",
+    "reset": "Undo last commit",
+    "revert": "Revert curse",
+    "lockedMain": "main locked: -15 HP",
+    "switch": "Create branch {{branch}}",
+    "merge": "Merge {{branch}} into main",
+    "pickTarget": "Pick a file · Esc",
+    "cost": "Costs {{n}} Energy",
+    "commitMessage": "attack",
+    "ticker": "Last command",
+    "pull": "Sync, +8 block",
+    "cherry-pick": "Take the golden commit",
+    "rebase": "Next Combo x2.0"
+  },
+  "result": {
+    "winTitle": "VICTORY!",
+    "loseTitle": "DEFEAT",
+    "loseBody": "Watch the enemy's Next move: raise block before a heavy hit, and clean poisoned files before they spread.",
+    "chapterTitle": "CHAPTER {{n}} COMPLETE",
+    "nextChapter": "On to Chapter {{n}}",
+    "toMap": "Back to map",
+    "retry": "Try again",
+    "stats": {
+      "turns": "Turns",
+      "commands": "Commands run",
+      "cleanCommits": "Clean commits",
+      "poisonedCommits": "Poisoned commits",
+      "restored": "Files cleansed",
+      "damage": "Damage dealt",
+      "commitsPushed": "Commits pushed"
+    }
+  },
+  "cheatsheet": {
+    "title": "Git Cheatsheet",
+    "flow": "Working Directory → git add → Staging Area → git commit → main → git push → origin/main",
+    "rows": [
+      [
+        "git status",
+        "See which files changed and which are staged."
+      ],
+      [
+        "git add <file>",
+        "Stage one file. Best when the repo has trash mixed in."
+      ],
+      [
+        "git add .",
+        "Stage everything, trash and poisoned files included! In the game: 3 files at most."
+      ],
+      [
+        "git commit -m \"...\"",
+        "Pack the Staging Area into one commit."
+      ],
+      [
+        "git push",
+        "Send commits to origin/main. In the game: every waiting commit lands, then the turn ends."
+      ],
+      [
+        "git restore <file>",
+        "Discard one file's unstaged changes."
+      ],
+      [
+        "git restore .",
+        "Discard all unstaged changes. In the game: only cleans trash and poison."
+      ],
+      [
+        "git restore --staged <file>",
+        "Move a file from the Staging Area back to the Working Directory. Its contents stay."
+      ],
+      [
+        "git restore --staged .",
+        "Unstage every file. In the game: costs 2 Energy."
+      ]
+    ],
+    "branchRows": [
+      [
+        "git switch -c <branch>",
+        "Create a branch and move to it (git checkout -b). In the game: 1 Energy."
+      ],
+      [
+        "git switch <branch>",
+        "Change branch (git checkout). In the game: free."
+      ],
+      [
+        "git merge <branch>",
+        "Merge a branch into main. In the game: 1 Energy, merged commits get Merge Burst."
+      ],
+      [
+        "resolve ours / theirs",
+        "A game-only command to pick a side in a conflict: ours = new branch, theirs = main."
+      ]
+    ],
+    "branchRules": [
+      "Merge Burst: commits that reach main through git merge deal 40% more damage when pushed.",
+      "Locked main: committing straight to main deals 15 HP to you. Commit on a side branch and merge to stay safe.",
+      "Conflict: keep the new branch for Burst, or keep main to give up Burst and gain 12 block.",
+      "The game only pushes main. Commits on a side branch must be merged first."
+    ],
+    "timeRows": [
+      [
+        "git stash",
+        "Set unfinished changes aside. In the game: 1 Energy, only stores good files."
+      ],
+      [
+        "git stash pop",
+        "Bring back the latest stash. In the game: weapons committed that turn get +5 ATK."
+      ],
+      [
+        "git reset --soft HEAD~1",
+        "Undo the latest unpushed commit; its files return to the Staging Area."
+      ],
+      [
+        "git revert HEAD",
+        "Make an inverse commit without rewriting pushed history. In the game: lifts the curse and heals 12 HP."
+      ]
+    ],
+    "timeRules": [
+      "A cursed commit is like a poisoned one: reset it before you push.",
+      "Each cursed commit on origin/main deals 8 piercing damage per turn until you revert it."
+    ],
+    "timeRealGit": "Real Git: git stash stores every tracked change, and git revert only makes a local commit that you still have to git push.",
+    "branchRealGit": "Real Git would fast-forward if main had not moved; the game always makes a merge commit (like --no-ff). In a conflict while on main, real Git's --ours is main and --theirs is the branch being merged, the reverse of the names here, and you edit the file, then git add and git commit.",
+    "rulesTitle": "Combat rules",
+    "rules": [
+      "Each turn has 3 Energy. status is free; commit and push cost 1; add, restore and restore --staged cost 1 per file.",
+      "An attack file deals 15 damage (more if you forged the keyboard), block stops 12, heal restores 10.",
+      "Some enemies slip dirty files straight into the Staging Area. Take them out with git restore --staged before you commit.",
+      "Enemy armor absorbs damage until it is broken.",
+      "HP carries between stages. After a win you have at least 60% of Max HP. Replaying a cleared stage leaves HP alone.",
+      "Each buff file doubles the strongest weapon in the same commit; buffs do not stack on one weapon.",
+      "Atomic Commit: the Staging Area holds 3 files at most, so keep commits small and tidy.",
+      "Block only appears after a push and is lost on your next turn (except what relics give).",
+      "git push finishes the turn: leftover Energy is lost. Add and commit first, push last.",
+      "Push 2 or more clean commits at once: COMBO x1.5 damage and block.",
+      "At end of turn, each poisoned file in the Working Directory deals 10 piercing damage, and poison spreads to 1 clean file.",
+      "The Working Directory holds 6 files at most. Trash and poison take up room, so fewer new files arrive.",
+      "git restore . cleans every bad file for a flat 2 Energy.",
+      "Typing the commands in Terminal mode: clean commits deal 20% more damage.",
+      "Each trash file in a commit cuts its power by 50%.",
+      "A poisoned commit does nothing and deals 15 HP to you."
+    ],
+    "realGit": "Unlike real Git: a new file that was never committed (untracked), such as temp.log, is not removed by git restore. In real life you delete it yourself, use git clean, or add it to .gitignore.",
+    "remoteRows": [
+      [
+        "git pull",
+        "Bring in the new commits on origin/main. In the game: +8 block, and it behaves like git pull --rebase."
+      ],
+      [
+        "git cherry-pick <id>",
+        "Copy one commit from another branch onto main. In the game: takes effect at once."
+      ],
+      [
+        "git rebase main",
+        "Replay your unpushed commits on top of the latest main. In the game: next Combo is x2.0."
+      ]
+    ],
+    "remoteRules": [
+      "Remote Diverged (origin/main is ahead): git push is rejected until you pull or rebase.",
+      "pull and rebase both clear Remote Diverged: pull gives 8 block, rebase raises the next push's Combo from x1.5 to x2.0 (pushing a single commit wastes it).",
+      "A cherry-picked commit has already taken effect; pushing it does nothing more.",
+      "Push lock: no push for one turn, committing still works."
+    ]
+  },
+  "reward": {
+    "maxHp": "+{{amount}} Max HP",
+    "relic": "Relic: {{name}}"
+  },
+  "chapters": {
+    "1": {
+      "title": "Commit Lands",
+      "doneBody": "You have mastered the add → commit → push loop, cleaning a repo with restore and unstaging files with restore --staged."
+    },
+    "2": {
+      "title": "Forest of Parallel Branches",
+      "doneBody": "You can now create branches with switch -c, combine them with merge and resolve conflicts. Chapter 3 is unlocked."
+    },
+    "3": {
+      "title": "The Reversed Timeline",
+      "doneBody": "You have mastered the timeline: setting unfinished work aside with stash, undoing local commits with reset --soft and reversing pushed commits with revert."
+    },
+    "4": {
+      "title": "Production Fortress",
+      "doneBody": "You can now sync with pull, borrow a commit with cherry-pick and rewrite history with rebase."
+    }
+  },
+  "nodes": {
+    "mini-slime": {
+      "title": "Mini Slime",
+      "subtitle": "Your first strike",
+      "briefing": "You have 3 Energy per turn. Watch the slime's Next move: block when it hits hard, attack when it hits lightly. Unpushed commits carry over to the next turn."
+    },
+    "toxic-bug": {
+      "title": "Toxic Bug",
+      "subtitle": "Clean up the repo",
+      "briefing": "This venomous snake plants bugs in your Working Directory. Neglected poison pierces block and spreads every turn, and trash takes up room meant for new files. Clean up in time with git restore."
+    },
+    "staging-mimic": {
+      "title": "Staging Mimic",
+      "subtitle": "Check before you commit",
+      "briefing": "This chest in disguise stuffs trash and poisoned files straight into your Staging Area. Take them out with git restore --staged <file> before you commit."
+    },
+    "repo-forge": {
+      "title": "Repo Forge",
+      "subtitle": "Pick one upgrade",
+      "briefing": "A quiet forge in the commit forest. You can pick only one: rest to recover, or forge your keyboard to hit harder.",
+      "reward": "+{{atk}} ATK or heal / +{{maxHp}} Max HP"
+    },
+    "bloated-golem": {
+      "title": "Bloated Golem",
+      "subtitle": "Break the bloated armor",
+      "briefing": "The golem wears armor and keeps piling on more. Armor swallows single hits: stack 2 clean commits with boost.ts, then push once for a Push Combo."
+    },
+    "syntax-slime": {
+      "title": "Syntax Slime",
+      "subtitle": "The final test",
+      "briefing": "The last boss hits hard, spreads poison in your Working Directory and stuffs dirty files into your Staging Area. Block at the right time, clean with git restore, unstage with git restore --staged, and save commits for a Push Combo.",
+      "reward": "Chapter 1 complete"
+    },
+    "branchling": {
+      "title": "Branchling",
+      "subtitle": "Commit safely on a side branch",
+      "briefing": "Branchling locks main from turn 2: committing straight to main deals 15 HP to you. Create a branch with git switch -c hotfix, commit there, git switch main, git merge hotfix, then push for Merge Burst."
+    },
+    "twin-hydra": {
+      "title": "Twin Hydra",
+      "subtitle": "Armor only Merge Burst can break",
+      "briefing": "Its double scales swallow every normal hit. Only commits brought into main by git merge (Merge Burst) can shatter them: branch, commit attack files, merge, then push."
+    },
+    "conflict-imp": {
+      "title": "Conflict Imp",
+      "subtitle": "Resolve a merge conflict",
+      "briefing": "The imp secretly edits app.ts on main, so your next merge will conflict. Choose resolve ours (keep the new branch, with Merge Burst) or resolve theirs (keep main, gain block)."
+    },
+    "branch-camp": {
+      "title": "Branch Forest Camp",
+      "subtitle": "Pick one upgrade",
+      "briefing": "A quiet clearing among the branches. You can pick only one: heal 50% of Max HP, or forge your keyboard for more ATK until the chapter ends.",
+      "reward": "+{{atk}} ATK or heal 50% HP"
+    },
+    "deadlock-knight": {
+      "title": "Deadlock Knight",
+      "subtitle": "Locks, litters, hits hard",
+      "briefing": "The knight takes turns locking main, littering your Staging Area and hitting for 20. Unstage trash with git restore --staged, and work on a side branch while main is locked."
+    },
+    "merge-hydra": {
+      "title": "The Merge Hydra",
+      "subtitle": "Chapter 2 boss",
+      "briefing": "The boss locks main, causes merge conflicts and spits piercing poison. Below half HP it enters phase two, locking longer and hitting harder.",
+      "reward": "Unlocks Chapter 3"
+    },
+    "time-wisp": {
+      "title": "Time Wisp",
+      "subtitle": "Stash before the static",
+      "briefing": "This wisp lost in time is about to ruin every file in your Working Directory. Put good files in the Stash Vault with git stash, end the turn, then git stash pop to take them back. A weapon committed the same turn you pop it gets +5 ATK."
+    },
+    "glitch-phantom": {
+      "title": "Glitch Phantom",
+      "subtitle": "Undo a cursed commit",
+      "briefing": "This phantom curses unpushed commits. Do not push a cursed commit: git reset --soft HEAD~1 undoes it, and the files return intact to the Staging Area for you to commit again."
+    },
+    "regression-golem": {
+      "title": "Regression Golem",
+      "subtitle": "Undo on origin/main",
+      "briefing": "The golem forces cursed commits straight onto origin/main. Never reset pushed history: git revert HEAD creates an inverse commit that lifts the curse and heals 12 HP."
+    },
+    "time-forge": {
+      "title": "Time Forge",
+      "subtitle": "Rest stop",
+      "briefing": "Time stands still here. You can pick only one: rest to recover, or reforge your weapons to be far stronger.",
+      "reward": "+{{atk}} ATK or heal 50% HP"
+    },
+    "paradox-warden": {
+      "title": "Paradox Warden",
+      "subtitle": "Stash and reset together",
+      "briefing": "The warden of paradoxes ruins your Working Directory, curses your commits and hits for 24. Read the Next move carefully: put files away with stash, undo commits with reset --soft."
+    },
+    "chronos-bug": {
+      "title": "Chronos Bug",
+      "subtitle": "The reversed timeline",
+      "briefing": "The time-eating bug cycles through all three tricks: ruining your Working Directory (stash), cursing local commits (reset --soft) and forcing curses onto origin/main (revert).",
+      "reward": "Unlocks Chapter 4"
+    },
+    "outdated-daemon": {
+      "title": "Outdated Daemon",
+      "subtitle": "Pull first, push after",
+      "briefing": "Every other turn the daemon pushes a commit to origin/main. While Remote Diverged, git push is rejected: git pull to sync (+8 block), then push."
+    },
+    "legacy-monolith": {
+      "title": "Legacy Monolith",
+      "subtitle": "Borrow a teammate's fix",
+      "briefing": "This ancient block of code is too thick to break by hand. A teammate will push the golden commit crit_patch to teammate/fix: git cherry-pick it onto main to deal damage at once."
+    },
+    "spaghetti-wyrm": {
+      "title": "Spaghetti Wyrm",
+      "subtitle": "Rebase for a x2 Combo",
+      "briefing": "The wyrm keeps growing its armor back. When origin/main is ahead, use git rebase main instead of pull: no block, but the next Push Combo goes from x1.5 to x2.0."
+    },
+    "staging-deploy": {
+      "title": "Staging Deploy Stop",
+      "subtitle": "Pick one before Prod",
+      "briefing": "Staging is green. Before going to Production you can pick only one: rest to recover, or reforge your weapons.",
+      "reward": "Heal 60% HP or +{{atk}} ATK"
+    },
+    "force-push-titan": {
+      "title": "Force-Push Titan",
+      "subtitle": "Hold main steady",
+      "briefing": "The titan keeps pushing to origin/main, locking your push and slamming for 28 damage. While push is locked, stack commits for a Combo next turn."
+    },
+    "friday-dragon": {
+      "title": "Friday Deploy Dragon",
+      "subtitle": "Final fight: the Friday afternoon deploy",
+      "briefing": "Everything you have learned, all at once: spreading poison, trash slipped into the Staging Area and push locks. Below half HP the dragon also wipes unstaged files and pushes origin/main ahead.",
+      "reward": "Commit & Conquer complete"
+    }
+  },
+  "relics": {
+    "keyboard": {
+      "name": "Mechanical Keyboard",
+      "description": "+5 damage for each clean commit with an attack file"
+    },
+    "coffee": {
+      "name": "Cup of Coffee",
+      "description": "+1 Energy on the first turn of each fight"
+    },
+    "firewall": {
+      "name": "Firewall Shield",
+      "description": "+5 Block at the start of each of your turns"
+    },
+    "headphones": {
+      "name": "Noise-Cancelling Headphones",
+      "description": "git switch -c costs 0 Energy"
+    },
+    "monitor": {
+      "name": "Second Monitor",
+      "description": "Working Directory holds 1 more file (6 → 7)"
+    },
+    "backup-branch": {
+      "name": "Backup Branch",
+      "description": "Start fights with a clean hotfix branch ready"
+    },
+    "hourglass": {
+      "name": "Hourglass",
+      "description": "git stash costs 0 Energy"
+    },
+    "backup": {
+      "name": "Backup Copy",
+      "description": "Once per fight, revive with 30% HP"
+    },
+    "ctrlz": {
+      "name": "Ctrl+Z Key",
+      "description": "git reset --soft HEAD~1 refunds 1 Energy, once per turn"
+    },
+    "cicd": {
+      "name": "CI/CD Pipeline",
+      "description": "git pull also deals 15 damage to the enemy"
+    },
+    "lgtm": {
+      "name": "2 LGTM Reviews",
+      "description": "Every git push heals 8 HP"
+    },
+    "admin": {
+      "name": "Prod Admin Rights",
+      "description": "+1 Energy every turn (3 → 4)"
+    }
+  },
+  "intents": {
+    "headbutt": {
+      "label": "Jab {{damage}}",
+      "description": "Headbutts you for {{damage}} damage"
+    },
+    "bodySlam": {
+      "label": "HEAVY HIT {{damage}}",
+      "description": "Leaps on you for {{damage}} damage. Raise block!"
+    },
+    "venomDump": {
+      "label": "Venom dump",
+      "description": "Drops a poisoned bug.ts and temp.log into the Working Directory"
+    },
+    "bite": {
+      "label": "Jab {{damage}}",
+      "description": "Bites you for {{damage}} damage"
+    },
+    "constrict": {
+      "label": "HEAVY HIT {{damage}}",
+      "description": "Constricts you for {{damage}} damage. Raise block!"
+    },
+    "litterJunk": {
+      "label": "Litter",
+      "description": "Sneaks junk.tmp into the Staging Area"
+    },
+    "chomp": {
+      "label": "Chomp {{damage}}",
+      "description": "Snaps at you for {{damage}} damage"
+    },
+    "mimicry": {
+      "label": "Mimicry",
+      "description": "Sneaks a poisoned mimic.ts into the Staging Area"
+    },
+    "hammer": {
+      "label": "HAMMER {{damage}}",
+      "description": "Slams the ground for {{damage}} damage. Raise block!"
+    },
+    "armorUp": {
+      "label": "Armor up +{{armor}}",
+      "description": "The golem swells, gaining {{armor}} armor"
+    },
+    "infect": {
+      "label": "Infect + {{damage}}",
+      "description": "Deals {{damage}} damage and poisons your crit.ts"
+    },
+    "crash": {
+      "label": "HEAVY HIT {{damage}}",
+      "description": "Crashes down on you for {{damage}} damage. Raise block!"
+    },
+    "commitTheft": {
+      "label": "Commit theft + {{damage}}",
+      "description": "Deals {{damage}} damage and slips a poisoned trojan.ts into the Staging Area"
+    },
+    "trashAndPoison": {
+      "label": "Trash + Poison",
+      "description": "Drops a poisoned syntax-error.ts and cache.tmp"
+    },
+    "errorStorm": {
+      "label": "ERROR STORM {{damage}}",
+      "description": "Deals {{damage}} damage. One block is not enough!"
+    },
+    "lockAndLash": {
+      "label": "Lock main + {{damage}}",
+      "description": "Locks main for your next turn and lashes you for {{damage}} damage"
+    },
+    "branchWhip": {
+      "label": "Branch whip {{damage}}",
+      "description": "Lashes you with a branch for {{damage}} damage"
+    },
+    "canopyDrop": {
+      "label": "HEAVY HIT {{damage}}",
+      "description": "Brings the whole canopy down. Raise block for {{damage}} damage"
+    },
+    "headBite": {
+      "label": "Bite {{damage}}",
+      "description": "One head lunges and bites for {{damage}} damage"
+    },
+    "doubleBite": {
+      "label": "Double bite {{damage}}",
+      "description": "Both heads bite at once for {{damage}} damage"
+    },
+    "doubleSlam": {
+      "label": "HEAVY HIT {{damage}}",
+      "description": "Both heads slam down. Raise block for {{damage}} damage"
+    },
+    "sneakyEdit": {
+      "label": "Sneaky edit {{file}} + {{damage}}",
+      "description": "Deals {{damage}} damage and edits {{file}} on main: your next merge will conflict"
+    },
+    "lockAndHit": {
+      "label": "Lock main + {{damage}}",
+      "description": "Deals {{damage}} damage and locks main for your next turn"
+    },
+    "diffThrow": {
+      "label": "HEAVY HIT {{damage}}",
+      "description": "Hurls a pile of diffs at you. Raise block for {{damage}} damage"
+    },
+    "claw": {
+      "label": "Claw {{damage}}",
+      "description": "Claws you for {{damage}} damage"
+    },
+    "lockMain": {
+      "label": "Lock main",
+      "description": "Locks main for your next turn"
+    },
+    "litterLog": {
+      "label": "Litter",
+      "description": "Stuffs deadlock.log into the Staging Area"
+    },
+    "shieldSlam": {
+      "label": "HEAVY HIT {{damage}}",
+      "description": "Brings the shield down. Raise block for {{damage}} damage"
+    },
+    "mergeConflict": {
+      "label": "Conflict + {{damage}}",
+      "description": "Deals {{damage}} damage and edits {{file}} on main: your next merge will conflict"
+    },
+    "venomSpit": {
+      "label": "Venom {{damage}}",
+      "description": "Spits piercing poison for {{damage}} damage"
+    },
+    "tripleSlam": {
+      "label": "HEAVY HIT {{damage}}",
+      "description": "Three heads crash down. Raise block for {{damage}} damage"
+    },
+    "longLock": {
+      "label": "Lock main {{turns}} turns",
+      "description": "Locks main for {{turns}} turns and spits {{damage}} piercing poison"
+    },
+    "editConfig": {
+      "label": "Conflict + {{damage}}",
+      "description": "Deals {{damage}} damage and edits {{file}} on main"
+    },
+    "mergeStorm": {
+      "label": "MERGE STORM {{damage}}",
+      "description": "All six heads crash down. One block is not enough for {{damage}} damage"
+    },
+    "timeStatic": {
+      "label": "Time static",
+      "description": "Will poison EVERY good file in the Working Directory. git stash to put them away!"
+    },
+    "jab": {
+      "label": "Jab {{damage}}",
+      "description": "Deals {{damage}} damage"
+    },
+    "heavyHit": {
+      "label": "HEAVY HIT {{damage}}",
+      "description": "Deals {{damage}} damage. Raise block!"
+    },
+    "curseCommit": {
+      "label": "Curse commit",
+      "description": "Will curse your latest unpushed commit (or the next one if there is none)."
+    },
+    "forcePush": {
+      "label": "Force-push curse",
+      "description": "Will force a cursed commit onto origin/main: 8 damage every turn until you revert it."
+    },
+    "sneakyPush": {
+      "label": "Sneaky push + {{damage}}",
+      "description": "Pushes to origin/main and deals {{damage}} damage"
+    },
+    "hit": {
+      "label": "Hit {{damage}}",
+      "description": "Deals {{damage}} damage"
+    },
+    "teammateSends": {
+      "label": "Teammate sends a fix + {{damage}}",
+      "description": "teammate/fix gets a golden commit. You take {{damage}} damage"
+    },
+    "grind": {
+      "label": "CRUSH {{damage}}",
+      "description": "Deals {{damage}} damage. Raise block!"
+    },
+    "sloppyMerge": {
+      "label": "Sloppy merge + {{damage}}",
+      "description": "Pushes to origin/main and deals {{damage}} damage"
+    },
+    "techDebt": {
+      "label": "Tech debt",
+      "description": "Drops dead-code.ts into the Working Directory and deals {{damage}} damage"
+    },
+    "tangle": {
+      "label": "Tangle + armor",
+      "description": "Pushes to origin/main and grows back {{armor}} armor"
+    },
+    "coil": {
+      "label": "Coil {{damage}}",
+      "description": "Deals {{damage}} damage. Raise block!"
+    },
+    "scales": {
+      "label": "Grow scales +{{armor}}",
+      "description": "Gains {{armor}} armor and deals {{damage}} damage"
+    },
+    "overwriteMain": {
+      "label": "git push --force",
+      "description": "Overwrites origin/main and deals {{damage}} damage"
+    },
+    "prodSlam": {
+      "label": "PROD SLAM {{damage}}",
+      "description": "Deals {{damage}} damage. Raise block!"
+    },
+    "pushLock": {
+      "label": "Lock push",
+      "description": "You cannot push next turn. Also pushes a commit to origin/main"
+    },
+    "toxicBreath": {
+      "label": "Toxic breath + {{damage}}",
+      "description": "Deals {{damage}} damage and poisons your crit.ts"
+    },
+    "disguise": {
+      "label": "Disguise + {{damage}}",
+      "description": "Sneaks a poisoned mimic.ts into the Staging Area and deals {{damage}} damage"
+    },
+    "deployFire": {
+      "label": "DEPLOY FIRE {{damage}}",
+      "description": "Deals {{damage}} damage. Raise block!"
+    },
+    "lockAndFix": {
+      "label": "Lock push + {{damage}}",
+      "description": "You cannot push next turn. A teammate sends a fix to teammate/fix"
+    },
+    "wipeAndPush": {
+      "label": "WIPE + push",
+      "description": "Wipes unstaged good files and pushes to origin/main. Add them now!"
+    },
+    "fireStorm": {
+      "label": "FIRESTORM {{damage}}",
+      "description": "Deals {{damage}} damage. One block is not enough!"
+    },
+    "cascade": {
+      "label": "Cascading failure",
+      "description": "Locks push, sneaks trojan.ts into the Staging Area, a teammate sends a fix"
+    },
+    "junkPoison": {
+      "label": "Trash + Poison + {{damage}}",
+      "description": "Drops error.log and memory-leak.ts, pushes to origin/main"
+    }
+  },
+  "certificate": {
+    "title": "GAME COMPLETE!",
+    "intro": "The Friday Deploy Dragon is down. Production is safe until Monday.",
+    "heading": "Git Master Certificate",
+    "awarded": "Awarded to",
+    "body": "for defending Production with add, commit, push, restore, merge, stash, reset, revert, pull, cherry-pick and rebase.",
+    "commits": "Commits pushed",
+    "bugs": "Bugs cleansed",
+    "mode": "Favorite mode",
+    "date": "Issued on {{date}}"
+  },
+  "enrages": {
+    "fridayFive": "FRIDAY 5 PM!"
+  }
+}

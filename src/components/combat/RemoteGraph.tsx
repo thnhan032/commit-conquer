@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
 import { GitGraph, Lock, TriangleAlert, Zap } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { strings } from "@/data/strings";
+import { useTranslation } from "react-i18next";
 import {
   type Commit,
   type GitState,
@@ -12,8 +12,6 @@ import {
 import { isCombo } from "@/engine/combatEngine";
 import { TEAMMATE_BRANCH, isDiverged, pickableCommit } from "@/engine/remote";
 import { COLORS as BASE_COLORS, Legend, truncate } from "./graphParts";
-
-const t = strings.combat;
 
 const GAP = 104;
 const START_X = 64;
@@ -68,6 +66,7 @@ function layout(git: GitState) {
 
 /** Your commits against origin/main, plus a teammate's branch to pick from. */
 export function RemoteGraph({ git }: { git: GitState }) {
+  const { t } = useTranslation();
   const scroller = useRef<HTMLDivElement>(null);
   const count = git.commits.length;
   useEffect(() => {
@@ -90,29 +89,29 @@ export function RemoteGraph({ git }: { git: GitState }) {
   const bottom = Math.max(origin.y + ORIGIN_OFFSET + 12, ...rows.map((y) => y + 36));
 
   return (
-    <section aria-label={t.graph} className="flex min-h-0 min-w-0 flex-col">
+    <section aria-label={t("combat.graph")} className="flex min-h-0 min-w-0 flex-col">
       <h2 className="flex h-8 shrink-0 items-center gap-1.5 overflow-hidden whitespace-nowrap border-b border-slate-800 px-3 text-xs font-bold text-slate-200">
         <GitGraph className="size-4 shrink-0 text-emerald-300" aria-hidden />
-        {t.graph}
+        {t("combat.graph")}
         <span className={`font-normal ${unpushed.size ? "text-amber-300" : "text-slate-500"}`}>
-          {t.unpushed(unpushed.size)}
+          {t("combat.unpushed", { count: unpushed.size })}
         </span>
         {diverged && (
           <span role="alert" className="flex animate-pulse items-center gap-1 bg-red-600 px-1.5 leading-5 text-white">
             <TriangleAlert className="size-3.5" aria-hidden />
-            {t.divergedBadge}
+            {t("combat.divergedBadge")}
           </span>
         )}
         {git.pushLocked && (
           <span className="flex items-center gap-1 border border-red-500 px-1.5 leading-4 text-red-300">
             <Lock className="size-3" aria-hidden />
-            {t.pushLockedBadge}
+            {t("combat.pushLockedBadge")}
           </span>
         )}
         {git.rebased && (
           <span className="flex items-center gap-1 border border-amber-400 px-1.5 leading-4 text-amber-300">
             <Zap className="size-3 fill-current" aria-hidden />
-            {isCombo(unpushedCommits(git)) ? t.rebasedBadge : t.rebasedWaiting}
+            {isCombo(unpushedCommits(git)) ? t("combat.rebasedBadge") : t("combat.rebasedWaiting")}
           </span>
         )}
         {/* The badges need the room, so the legend steps aside. */}
@@ -121,9 +120,9 @@ export function RemoteGraph({ git }: { git: GitState }) {
             diverged || git.pushLocked || git.rebased ? "hidden 2xl:flex" : "flex"
           }`}
         >
-          <Legend color={COLORS.clean.fill} label={t.legendClean} />
-          <Legend color={COLORS.trash.fill} label={t.legendTrash} />
-          <Legend color={COLORS.poison.fill} label={t.legendPoison} />
+          <Legend color={COLORS.clean.fill} label={t("combat.legendClean")} />
+          <Legend color={COLORS.trash.fill} label={t("combat.legendTrash")} />
+          <Legend color={COLORS.poison.fill} label={t("combat.legendPoison")} />
         </span>
       </h2>
       <div ref={scroller} className="flex min-h-0 flex-1 overflow-auto bg-slate-950">

@@ -257,7 +257,7 @@ describe("combat rules", () => {
     const { combat, events } = resolveEndTurn(guarded, git, stage1);
     expect(events[0]).toMatchObject({ type: "enemyAttack", amount: 3, blocked: 5 });
     expect(combat).toMatchObject({ player: { hp: 97 }, block: 0, energy: 3, turn: 2 });
-    expect(combat.enemy.intent.label).toContain("18");
+    expect(combat.enemy.intent.actions).toEqual([{ type: "attack", damage: 18 }]);
   });
 
   it("lets poison pierce block and infect one useful file", () => {

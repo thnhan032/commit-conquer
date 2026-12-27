@@ -27,24 +27,18 @@ const armor = (amount: number): EnemyAction => ({ type: "block", amount });
 
 export const MECHANICAL_KEYBOARD: Relic = {
   id: "keyboard",
-  name: "Bàn phím cơ",
-  description: "+5 sát thương cho mỗi commit sạch có file tấn công",
   sprite: "relic-keyboard",
   cleanCommitBonus: 5,
 };
 
 export const COFFEE: Relic = {
   id: "coffee",
-  name: "Ly Cà Phê",
-  description: "+1 Energy ở lượt đầu của mỗi trận",
   sprite: "relic-coffee",
   firstTurnEnergy: 1,
 };
 
 export const FIREWALL_SHIELD: Relic = {
   id: "firewall",
-  name: "Khiên Firewall",
-  description: "+5 Giáp đầu mỗi lượt của bạn",
   sprite: "relic-shield",
   turnBlock: 5,
 };
@@ -55,10 +49,6 @@ export const CHAPTER_1: ChapterNode[] = [
     id: "mini-slime",
     step: "1",
     kind: "mob",
-    title: "Mini Slime",
-    subtitle: "Đòn đánh đầu tiên",
-    briefing:
-      "Mỗi lượt bạn có 3 Energy. Nhìn Lượt tới của slime: nó đánh mạnh thì dựng giáp, nó đánh nhẹ thì tấn công. Commit chưa push được giữ lại cho lượt sau.",
     requires: [],
     commands: ["git add", "git commit", "git push"],
     enemy: {
@@ -66,10 +56,9 @@ export const CHAPTER_1: ChapterNode[] = [
       sprite: "mob-slime",
       maxHp: 50,
       turnPattern: [
-        { label: "Đánh nhẹ 8", description: "Húc vào bạn, gây 8 sát thương", actions: [attack(8)] },
+        { id: "headbutt", actions: [attack(8)] },
         {
-          label: "ĐÁNH MẠNH 18",
-          description: "Nhảy đè lên bạn, gây 18 sát thương. Hãy dựng giáp!",
+          id: "bodySlam",
           actions: [attack(18)],
         },
       ],
@@ -80,16 +69,12 @@ export const CHAPTER_1: ChapterNode[] = [
       [weapon("arrow.ts"), buff("boost.ts")],
       [weapon("spear.ts"), shield("guard.ts"), heal("hotfix.ts")],
     ],
-    reward: { type: "maxHp", amount: 10, label: "+10 Max HP" },
+    reward: { type: "maxHp", amount: 10 },
   },
   {
     id: "toxic-bug",
     step: "2A",
     kind: "side",
-    title: "Toxic Bug",
-    subtitle: "Dọn dẹp repo",
-    briefing:
-      "Con rắn độc này cài bug vào Working Directory. Độc bỏ mặc sẽ xuyên giáp và lây sang file khác mỗi lượt, còn rác chiếm chỗ của file mới. Dùng git restore để dọn kịp thời.",
     requires: ["mini-slime"],
     commands: ["git status", "git add <file>", "git restore"],
     enemy: {
@@ -98,14 +83,12 @@ export const CHAPTER_1: ChapterNode[] = [
       maxHp: 95,
       turnPattern: [
         {
-          label: "Xả độc",
-          description: "Thả bug.ts nhiễm độc và temp.log vào Working Directory",
+          id: "venomDump",
           actions: [inject(poison("bug.ts"), trash("temp.log"))],
         },
-        { label: "Đánh nhẹ 8", description: "Cắn bạn, gây 8 sát thương", actions: [attack(8)] },
+        { id: "bite", actions: [attack(8)] },
         {
-          label: "ĐÁNH MẠNH 18",
-          description: "Siết chặt, gây 18 sát thương. Hãy dựng giáp!",
+          id: "constrict",
           actions: [attack(18)],
         },
       ],
@@ -116,16 +99,12 @@ export const CHAPTER_1: ChapterNode[] = [
       [weapon("lance.ts"), shield("armor.ts"), heal("hotfix.ts")],
       [weapon("whip.ts"), buff("boost.ts")],
     ],
-    reward: { type: "relic", relic: MECHANICAL_KEYBOARD, label: "Relic: Bàn phím cơ" },
+    reward: { type: "relic", relic: MECHANICAL_KEYBOARD },
   },
   {
     id: "staging-mimic",
     step: "2B",
     kind: "side",
-    title: "Staging Mimic",
-    subtitle: "Kiểm tra trước khi commit",
-    briefing:
-      "Con rương giả dạng này nhét thẳng rác và file độc vào Staging Area của bạn. Dùng git restore --staged <file> để gỡ ra trước khi commit.",
     requires: ["mini-slime"],
     commands: ["git status", "git restore --staged <file>", "git restore"],
     enemy: {
@@ -134,17 +113,15 @@ export const CHAPTER_1: ChapterNode[] = [
       maxHp: 90,
       turnPattern: [
         {
-          label: "Nhét rác",
-          description: "Lén đưa junk.tmp vào Staging Area",
+          id: "litterJunk",
           actions: [injectStaged(trash("junk.tmp"))],
         },
-        { label: "Ngoạm 10", description: "Đớp bạn, gây 10 sát thương", actions: [attack(10)] },
+        { id: "chomp", actions: [attack(10)] },
         {
-          label: "Giả dạng",
-          description: "Lén đưa mimic.ts nhiễm độc vào Staging Area",
+          id: "mimicry",
           actions: [injectStaged(poison("mimic.ts"))],
         },
-        { label: "Ngoạm 10", description: "Đớp bạn, gây 10 sát thương", actions: [attack(10)] },
+        { id: "chomp", actions: [attack(10)] },
       ],
     },
     setup: [weapon("saber.ts"), weapon("dart.ts"), shield("shield.ts")],
@@ -153,28 +130,20 @@ export const CHAPTER_1: ChapterNode[] = [
       [weapon("spark.ts"), buff("boost.ts")],
       [weapon("mace.ts"), shield("guard.ts"), heal("hotfix.ts")],
     ],
-    reward: { type: "relic", relic: COFFEE, label: "Relic: Ly Cà Phê" },
+    reward: { type: "relic", relic: COFFEE },
   },
   {
     id: "repo-forge",
     step: "3",
     kind: "rest",
-    title: "Lò Rèn Repo",
-    subtitle: "Chọn một nâng cấp",
-    briefing:
-      "Lò rèn yên tĩnh giữa rừng commit. Bạn chỉ chọn được một: nghỉ lấy lại sức, hoặc rèn bàn phím cho đòn đánh mạnh hơn.",
     requires: ["toxic-bug", "staging-mimic"],
     commands: ["git stash", "git rebase"],
-    reward: { type: "forge", label: `+${REBASE_ATK} ATK hoặc hồi máu / +${REST_MAX_HP} Max HP` },
+    reward: { type: "forge" },
   },
   {
     id: "bloated-golem",
     step: "4",
     kind: "elite",
-    title: "Bloated Golem",
-    subtitle: "Phá lớp giáp phình to",
-    briefing:
-      "Golem khoác giáp và liên tục bồi thêm. Đòn lẻ bị giáp nuốt mất: hãy tích 2 commit sạch kèm boost.ts rồi push một lần cho Push Combo.",
     requires: ["repo-forge"],
     commands: ["git add <file>", "git commit", "git push"],
     enemy: {
@@ -184,14 +153,12 @@ export const CHAPTER_1: ChapterNode[] = [
       startBlock: 15,
       turnPattern: [
         {
-          label: "GIÁNG BÚA 16",
-          description: "Nện xuống đất, gây 16 sát thương. Hãy dựng giáp!",
+          id: "hammer",
           actions: [attack(16)],
         },
-        { label: "Bồi giáp +12", description: "Golem phình to, thêm 12 giáp", actions: [armor(12)] },
+        { id: "armorUp", actions: [armor(12)] },
         {
-          label: "GIÁNG BÚA 16",
-          description: "Nện xuống đất, gây 16 sát thương. Hãy dựng giáp!",
+          id: "hammer",
           actions: [attack(16)],
         },
       ],
@@ -202,16 +169,12 @@ export const CHAPTER_1: ChapterNode[] = [
       [weapon("crowbar.ts"), buff("crit.ts"), shield("armor.ts")],
       [weapon("maul.ts"), heal("hotfix.ts"), shield("guard.ts")],
     ],
-    reward: { type: "relic", relic: FIREWALL_SHIELD, label: "Relic: Khiên Firewall" },
+    reward: { type: "relic", relic: FIREWALL_SHIELD },
   },
   {
     id: "syntax-slime",
     step: "5",
     kind: "boss",
-    title: "Syntax Slime",
-    subtitle: "Thử thách cuối",
-    briefing:
-      "Trùm cuối đánh mạnh, lây độc trong Working Directory và nhét file bẩn vào Staging Area. Dựng giáp đúng lúc, dọn bằng git restore, gỡ bằng git restore --staged, và để dành commit cho một cú Push Combo.",
     requires: ["bloated-golem"],
     commands: ["git restore", "git restore --staged <file>", "git add <file>", "git commit", "git push"],
     enemy: {
@@ -220,28 +183,23 @@ export const CHAPTER_1: ChapterNode[] = [
       maxHp: 170,
       turnPattern: [
         {
-          label: "Lây nhiễm + 8",
-          description: "Gây 8 sát thương và làm crit.ts của bạn nhiễm độc",
+          id: "infect",
           actions: [attack(8), inject(infected(buff("crit.ts")))],
         },
         {
-          label: "ĐÁNH MẠNH 18",
-          description: "Đổ sập lên bạn, gây 18 sát thương. Hãy dựng giáp!",
+          id: "crash",
           actions: [attack(18)],
         },
         {
-          label: "Trộm commit + 8",
-          description: "Gây 8 sát thương và nhét trojan.ts nhiễm độc vào Staging Area",
+          id: "commitTheft",
           actions: [attack(8), injectStaged(poison("trojan.ts"))],
         },
         {
-          label: "Rác + Độc",
-          description: "Thả syntax-error.ts nhiễm độc và cache.tmp",
+          id: "trashAndPoison",
           actions: [inject(poison("syntax-error.ts"), trash("cache.tmp"))],
         },
         {
-          label: "BÃO LỖI 26",
-          description: "Gây 26 sát thương. Một lớp giáp là không đủ!",
+          id: "errorStorm",
           actions: [attack(26)],
         },
       ],
@@ -253,6 +211,6 @@ export const CHAPTER_1: ChapterNode[] = [
       [shield("barrier.ts"), shield("armor.ts"), buff("boost.ts")],
       [weapon("quake.ts"), weapon("laser.ts"), heal("patch.ts")],
     ],
-    reward: { type: "victory", label: "Hoàn thành Chương 1" },
+    reward: { type: "victory" },
   },
 ];

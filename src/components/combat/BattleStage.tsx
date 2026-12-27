@@ -1,3 +1,4 @@
+import { intentDescription, intentLabel } from "@/i18n/content";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Bug,
@@ -16,13 +17,12 @@ import {
 import { Fighter, useTimedPose } from "@/components/combat/Fighter";
 import { HpBar } from "@/components/ui/HpBar";
 import { Sprite } from "@/components/ui/Sprite";
-import { strings } from "@/data/strings";
+import { useTranslation } from "react-i18next";
 import { CLI_BONUS, type EnemyIntent, cleanCommitBonus, maxEnergy } from "@/engine/combatEngine";
 import { type Battle, useGameStore } from "@/store/gameStore";
 
-const t = strings.combat;
-
 export function BattleStage({ battle }: { battle: Battle }) {
+  const { t } = useTranslation();
   const { combat, fx, encounter } = battle;
   const { player, enemy } = combat;
   const bonus = cleanCommitBonus(player);
@@ -42,23 +42,23 @@ export function BattleStage({ battle }: { battle: Battle }) {
             <Sprite
               name={`hero-${heroPose}`}
               base="hero-idle"
-              label={t.hero}
+              label={t("combat.hero")}
               className="h-full w-full object-bottom"
             />
           </Fighter>
           <div className="min-w-0 max-w-72 flex-1 border border-slate-600 bg-slate-950/80 px-3 py-2">
             <div className="flex flex-wrap items-center justify-between gap-x-2 whitespace-nowrap">
-              <p className="font-pixel text-2xl leading-6">{t.hero}</p>
+              <p className="font-pixel text-2xl leading-6">{t("combat.hero")}</p>
               <span className="flex items-center gap-1 text-xs tabular-nums text-amber-300">
                 <Swords className="size-3.5" aria-hidden />
                 {player.atk}
                 {bonus > 0 && <span className="text-emerald-300">+{bonus}</span>}
                 {controlMode === "terminal" && (
                   <span
-                    title={t.cliBadgeTitle}
+                    title={t("combat.cliBadgeTitle")}
                     className="ml-1 border border-sky-400/60 bg-sky-950 px-1 text-[11px] leading-4 text-sky-300"
                   >
-                    {t.cliBadge(CLI_BONUS * 100)}
+                    {t("combat.cliBadge", { percent: CLI_BONUS * 100 })}
                   </span>
                 )}
               </span>
@@ -67,7 +67,7 @@ export function BattleStage({ battle }: { battle: Battle }) {
               <div className="min-w-0 flex-1">
                 <HpBar hp={player.hp} maxHp={player.maxHp} />
               </div>
-              <BlockBadge block={combat.block} title={t.block} />
+              <BlockBadge block={combat.block} title={t("combat.block")} />
             </div>
             <div className="mt-1.5">
               <EnergyMeter energy={combat.energy} max={maxEnergy(player)} />
@@ -92,7 +92,7 @@ export function BattleStage({ battle }: { battle: Battle }) {
                 </div>
                 <BlockBadge
                   block={combat.enemyBlock}
-                  title={enemy.burstOnly ? t.burstArmor : t.enemyBlock}
+                  title={enemy.burstOnly ? t("combat.burstArmor") : t("combat.enemyBlock")}
                 />
               </div>
             </div>
@@ -135,10 +135,11 @@ function BlockBadge({ block, title }: { block: number; title: string }) {
 }
 
 function EnergyMeter({ energy, max }: { energy: number; max: number }) {
+  const { t } = useTranslation();
   return (
     <p
       role="img"
-      aria-label={`${t.energy}: ${energy}/${max}`}
+      aria-label={`${t("combat.energy")}: ${energy}/${max}`}
       className="flex items-center gap-1 text-sm font-bold tabular-nums text-amber-300"
     >
       {/* A relic can push Energy past the usual maximum. */}
@@ -162,6 +163,7 @@ function EnergyMeter({ energy, max }: { energy: number; max: number }) {
 }
 
 function IntentBadge({ intent }: { intent: EnemyIntent }) {
+  const { t } = useTranslation();
   const files = intent.actions.flatMap((a) => ("files" in a ? a.files : []));
   const has = (type: EnemyIntent["actions"][number]["type"]) =>
     intent.actions.some((a) => a.type === type);
@@ -192,9 +194,9 @@ function IntentBadge({ intent }: { intent: EnemyIntent }) {
         {intent.actions.some((a) => a.type === "block") && (
           <Shield className="size-4 text-sky-300" aria-hidden />
         )}
-        {t.nextIntent}: {intent.label}
+        {t("combat.nextIntent")}: {intentLabel(intent)}
       </p>
-      <p className="mt-0.5 text-xs leading-4 text-slate-300">{intent.description}</p>
+      <p className="mt-0.5 text-xs leading-4 text-slate-300">{intentDescription(intent)}</p>
     </div>
   );
 }

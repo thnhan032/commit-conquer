@@ -8,11 +8,8 @@ import { CHAPTER_4 } from "./chapter4";
 
 export interface Chapter {
   id: number;
-  title: string;
   /** In map order: the last node is the boss. Empty = announced, not playable yet. */
   nodes: ChapterNode[];
-  /** Shown when the boss falls. */
-  doneBody: string;
   /** Remote commands this chapter adds on top of the basic ones. */
   unlocked?: GitState["unlocked"];
 }
@@ -20,30 +17,19 @@ export interface Chapter {
 export const CHAPTERS: Chapter[] = [
   {
     id: 1,
-    title: "Vùng Đất Commit",
     nodes: CHAPTER_1,
-    doneBody:
-      "Bạn đã nắm vững vòng lặp add → commit → push, biết dọn repo bằng restore và gỡ file khỏi Staging bằng restore --staged.",
   },
   {
     id: 2,
-    title: "Rừng Nhánh Song Song",
     nodes: CHAPTER_2,
-    doneBody:
-      "Bạn đã biết tạo nhánh bằng switch -c, gộp nhánh bằng merge và xử lý conflict. Chương 3 đã được mở khóa.",
   },
   {
     id: 3,
-    title: "Dòng Thời Gian Đảo Ngược",
     nodes: CHAPTER_3,
-    doneBody:
-      "Bạn đã làm chủ dòng thời gian: cất việc dang dở bằng stash, gỡ commit local bằng reset --soft và đảo ngược commit đã push bằng revert.",
   },
   {
     id: 4,
-    title: "Pháo Đài Production",
     nodes: CHAPTER_4,
-    doneBody: "Bạn đã biết đồng bộ bằng pull, mượn commit bằng cherry-pick và xếp lại lịch sử bằng rebase.",
     unlocked: ["pull", "cherry-pick", "rebase"],
   },
 ];

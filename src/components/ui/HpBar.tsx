@@ -1,15 +1,16 @@
 import { motion } from "framer-motion";
-import { strings } from "@/data/strings";
+import { useTranslation } from "react-i18next";
 
 export function HpBar({ hp, maxHp }: { hp: number; maxHp: number }) {
+  const { t } = useTranslation();
   const ratio = hp / maxHp;
   const color = ratio > 0.5 ? "bg-emerald-500" : ratio > 0.25 ? "bg-amber-500" : "bg-red-500";
   return (
     <div className="flex items-center gap-2">
-      <span className="text-xs font-bold text-slate-400">{strings.common.hp}</span>
+      <span className="text-xs font-bold text-slate-400">{t("common.hp")}</span>
       <div
         role="progressbar"
-        aria-label={strings.common.hp}
+        aria-label={t("common.hp")}
         aria-valuenow={hp}
         aria-valuemin={0}
         aria-valuemax={maxHp}

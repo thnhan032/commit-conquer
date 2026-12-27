@@ -1,7 +1,8 @@
 import { type StateCreator, create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { ALL_NODES, chapterById, chapterOf, isChapterDone, isChapterOpen } from "@/data/chapters";
-import { strings } from "@/data/strings";
+import i18n, { DEFAULT_LOCALE, type Locale, isLocale, t } from "@/i18n";
+import { enrageLabel } from "@/i18n/content";
 import {
   type CombatEvent,
   type ChapterNode,
@@ -34,6 +35,7 @@ import {
   isDirty,
   isMerge,
   isRestorable,
+  TEAMMATE_BRANCH,
 } from "@/engine/gitSimulator";
 import { POP_BONUS, stashedFiles } from "@/engine/timeTravel";
 
@@ -136,6 +138,8 @@ interface GameStore {
   saves: Record<ControlMode, Save>;
   battle: Battle | null;
   controlMode: ControlMode;
+  /** Language of every text in the game. */
+  locale: Locale;
   /** The card waiting for a file to be clicked, if any. */
   targeting: TargetVerb | null;
   input: string;
@@ -159,6 +163,8 @@ interface GameStore {
   setInput: (input: string) => void;
   prefill: (input: string) => void;
   setControlMode: (mode: ControlMode) => void;
+  /** Ignored during a battle, whose log is already written in one language. */
+  setLocale: (locale: Locale) => void;
   /** Pick up a targeted card, or put it down if it is already active. */
   toggleTargeting: (verb: TargetVerb) => void;
   cancelTargeting: () => void;
@@ -205,7 +211,7 @@ function newBattle(encounter: EncounterConfig, player: PlayerState): Battle {
     phase: "player",
     stats: { ...EMPTY_STATS, turns: 1 },
     fx: { ...IDLE, key: nextId++ },
-    log: appendLog([], [{ text: strings.terminal.welcome(encounter.enemy.name), tone: "info" }]),
+    log: appendLog([], [{ text: t("terminal.welcome", { enemy: encounter.enemy.name }), tone: "info" }]),
     hintLevel: 0,
     statusTick: 0,
   };
@@ -224,15 +230,13 @@ function present(
   /** The multiplier of the combo this event is part of, if any. */
   combo?: number,
 ): EventView {
-  const t = strings.terminal;
-  const c = strings.combat;
   switch (event.type) {
     case "combo": {
-      const banner = c.comboBanner(event.multiplier);
+      const banner = t("combat.comboBanner", { n: event.multiplier });
       return {
         windup: { ...IDLE, banner },
         impact: { ...IDLE, banner },
-        line: { text: t.combo(event.multiplier), tone: "hint" },
+        line: { text: t("terminal.combo", { n: event.multiplier.toFixed(1) }), tone: "hint" },
       };
     }
     case "strike": {
@@ -242,23 +246,45 @@ function present(
       const floats: Float[] = [];
       const crit = damage > 0 && event.commit.files.some((f) => f.status === "buff");
       const burst = damage > 0 && !!event.commit.burst;
-      const armorNote = burstOnly ? c.armorHolds : c.loseBlock(absorbed);
+      const armorNote = burstOnly ? t("combat.armorHolds") : t("combat.loseBlock", { n: absorbed });
       if (dealt) {
         // A cherry-pick lands outside the combo.
         const comboed = combo && !event.commit.applied;
-        const badge = [burst && c.mergeBurst, crit && c.crit, comboed && c.comboBanner(combo)]
+        const badge = [
+          burst && t("combat.mergeBurst"),
+          crit && t("combat.crit"),
+          comboed && t("combat.comboBanner", { n: combo }),
+        ]
           .filter(Boolean)
           .join(" ");
-        const note = absorbed ? c.loseBlock(absorbed) : undefined;
-        floats.push({ target: "enemy", text: `-${dealt} HP`, tone: "damage", badge: badge || undefined, note });
+        const note = absorbed ? t("combat.loseBlock", { n: absorbed }) : undefined;
+        floats.push({
+          target: "enemy",
+          text: `-${dealt} HP`,
+          tone: "damage",
+          badge: badge || undefined,
+          note,
+        });
       } else if (absorbed) {
-        floats.push({ target: "enemy", text: c.blockedAll, tone: "block", note: armorNote });
+        floats.push({ target: "enemy", text: t("combat.blockedAll"), tone: "block", note: armorNote });
       }
-      const gains = [block && c.gainBlock(block), heal && c.gainHp(heal)].filter(Boolean);
+      const gains = [
+        block && t("combat.gainBlock", { n: block }),
+        heal && t("combat.gainHp", { n: heal }),
+      ].filter(Boolean);
       if (gains.length) {
         floats.push({ target: "hero", text: gains.join(" "), tone: block ? "block" : "heal" });
       }
-      if (!floats.length) floats.push({ target: "hero", text: c.miss, tone: "muted" });
+      if (!floats.length) floats.push({ target: "hero", text: t("combat.miss"), tone: "muted" });
+      const effects = [
+        damage && t("terminal.strikeDamage", { n: damage }),
+        block && t("terminal.strikeBlock", { n: block }),
+        heal && t("terminal.strikeHeal", { n: heal }),
+      ].filter(Boolean);
+      const strike = t("terminal.strike", {
+        id: event.commit.id,
+        effects: effects.join(", ") || t("terminal.strikeNothing"),
+      });
       return {
         windup: {
           hero: damage ? "attack" : "idle",
@@ -273,9 +299,7 @@ function present(
           floats,
         },
         line: {
-          text: [t.strike(event.commit.id, damage, block, heal), absorbed && t.armorHit(absorbed)]
-            .filter(Boolean)
-            .join(" "),
+          text: [strike, absorbed && t("terminal.armorHit", { n: absorbed })].filter(Boolean).join(" "),
           tone: "combat",
         },
       };
@@ -287,9 +311,9 @@ function present(
           hero: "hit",
           enemy: "idle",
           aura: "poison",
-          floats: [{ target: "hero", text: `${c.recoil} -${event.amount} HP`, tone: "poison" }],
+          floats: [{ target: "hero", text: `${t("combat.recoil")} -${event.amount} HP`, tone: "poison" }],
         },
-        line: { text: t.recoil(event.commit.id, event.amount), tone: "poison" },
+        line: { text: t("terminal.recoil", { id: event.commit.id, n: event.amount }), tone: "poison" },
       };
     case "poison":
       return {
@@ -299,22 +323,23 @@ function present(
           enemy: "idle",
           aura: "poison",
           files: event.infected && infection([event.infected]),
-          floats: [{ target: "hero", text: c.pierced(event.amount), tone: "poison" }],
+          floats: [{ target: "hero", text: t("combat.pierced", { n: event.amount }), tone: "poison" }],
         },
         line: {
-          text: t.poison(
-            event.files.map((f) => f.name).join(", "),
-            event.amount,
-            event.infected?.name,
-          ),
+          text: [
+            t("terminal.poison", { files: event.files.map((f) => f.name).join(", "), n: event.amount }),
+            event.infected && t("terminal.poisonSpread", { file: event.infected.name }),
+          ]
+            .filter(Boolean)
+            .join(" "),
           tone: "poison",
         },
       };
     case "armorBreak":
       return {
-        windup: { ...IDLE, banner: c.armorBroken },
-        impact: { hero: "idle", enemy: "hit", slash: true, banner: c.armorBroken },
-        line: { text: t.armorBroken(enemy), tone: "success" },
+        windup: { ...IDLE, banner: t("combat.armorBroken") },
+        impact: { hero: "idle", enemy: "hit", slash: true, banner: t("combat.armorBroken") },
+        line: { text: t("terminal.armorBroken", { enemy }), tone: "success" },
       };
     case "lockRecoil":
       return {
@@ -323,9 +348,11 @@ function present(
           hero: "hit",
           enemy: "idle",
           aura: "poison",
-          floats: [{ target: "hero", text: `-${event.amount} HP`, tone: "poison", badge: c.branchLock }],
+          floats: [
+            { target: "hero", text: `-${event.amount} HP`, tone: "poison", badge: t("combat.branchLock") },
+          ],
         },
-        line: { text: t.lockRecoil(event.amount), tone: "poison" },
+        line: { text: t("terminal.lockRecoil", { n: event.amount }), tone: "poison" },
       };
     case "guard":
       return {
@@ -333,47 +360,57 @@ function present(
         impact: {
           ...IDLE,
           barrier: "raise",
-          floats: [{ target: "hero", text: c.gainBlock(event.amount), tone: "block" }],
+          floats: [{ target: "hero", text: t("combat.gainBlock", { n: event.amount }), tone: "block" }],
         },
-        line: { text: t.guard(event.amount), tone: "success" },
+        line: { text: t("terminal.guard", { n: event.amount }), tone: "success" },
       };
     case "lock":
       return {
         windup: { hero: "idle", enemy: "attack" },
-        impact: { ...IDLE, floats: [{ target: "enemy", text: c.lockFloat, tone: "file" }] },
-        line: { text: t.lock(enemy, event.turns), tone: "hint" },
+        impact: { ...IDLE, floats: [{ target: "enemy", text: t("combat.lockFloat"), tone: "file" }] },
+        line: { text: t("terminal.lock", { enemy, count: event.turns }), tone: "hint" },
       };
     case "conflict":
       return {
         windup: { hero: "idle", enemy: "attack" },
         impact: { ...IDLE, floats: [{ target: "enemy", text: `⚔️ ${event.file}`, tone: "file" }] },
-        line: { text: t.enemyConflict(enemy, event.file), tone: "hint" },
+        line: { text: t("terminal.enemyConflict", { enemy, file: event.file }), tone: "hint" },
       };
     case "enrage": {
-      const banner = event.label ?? c.phaseTwo;
+      const label = event.id && enrageLabel(event.id);
+      const banner = label ?? t("combat.phaseTwo");
       return {
         windup: { ...IDLE, banner },
         impact: { ...IDLE, banner },
-        line: { text: t.enrage(enemy, event.label), tone: "error" },
+        line: {
+          text: label ? t("terminal.enrageLabel", { enemy, label }) : t("terminal.enrage", { enemy }),
+          tone: "error",
+        },
       };
     }
     case "sync": {
-      const dealt = event.damage - event.absorbed;
-      const floats: Float[] = [{ target: "hero", text: c.gainBlock(event.gained), tone: "block" }];
-      if (dealt) floats.push({ target: "enemy", text: `-${dealt} HP`, tone: "damage", badge: c.cicd });
-      else if (event.absorbed) {
-        floats.push({ target: "enemy", text: c.blockedAll, tone: "block", note: c.loseBlock(event.absorbed) });
+      const { gained: block, damage } = event;
+      const dealt = damage - event.absorbed;
+      const floats: Float[] = [{ target: "hero", text: t("combat.gainBlock", { n: block }), tone: "block" }];
+      if (dealt) {
+        floats.push({ target: "enemy", text: `-${dealt} HP`, tone: "damage", badge: t("combat.cicd") });
+      } else if (event.absorbed) {
+        const note = t("combat.loseBlock", { n: event.absorbed });
+        floats.push({ target: "enemy", text: t("combat.blockedAll"), tone: "block", note });
       }
       return {
-        windup: { ...IDLE, hero: event.damage ? "attack" : "idle" },
+        windup: { ...IDLE, hero: damage ? "attack" : "idle" },
         impact: {
           ...IDLE,
           enemy: dealt ? "hit" : "idle",
-          slash: event.damage > 0,
+          slash: damage > 0,
           barrier: "raise",
           floats,
         },
-        line: { text: t.sync(event.gained, event.damage), tone: "success" },
+        line: {
+          text: damage ? t("terminal.syncStrike", { block, damage }) : t("terminal.sync", { block }),
+          tone: "success",
+        },
       };
     }
     case "heal":
@@ -382,39 +419,50 @@ function present(
         impact: {
           ...IDLE,
           aura: "relief",
-          floats: [{ target: "hero", text: c.gainHp(event.amount), tone: "heal" }],
+          floats: [{ target: "hero", text: t("combat.gainHp", { n: event.amount }), tone: "heal" }],
         },
-        line: { text: t.lgtm(event.amount), tone: "success" },
+        line: { text: t("terminal.lgtm", { n: event.amount }), tone: "success" },
       };
     case "remote":
       return {
         windup: { hero: "idle", enemy: "attack" },
-        impact: { ...IDLE, floats: [{ target: "enemy", text: c.diverged, tone: "file" }] },
-        line: { text: t.remote(enemy, event.message), tone: "error" },
+        impact: { ...IDLE, floats: [{ target: "enemy", text: t("combat.diverged"), tone: "file" }] },
+        line: { text: t("terminal.remote", { enemy, message: event.message }), tone: "error" },
       };
     case "lockPush":
       return {
         windup: { hero: "idle", enemy: "attack" },
-        impact: { ...IDLE, floats: [{ target: "enemy", text: c.pushLockFloat, tone: "file" }] },
-        line: { text: t.lockPush(enemy), tone: "error" },
+        impact: { ...IDLE, floats: [{ target: "enemy", text: t("combat.pushLockFloat"), tone: "file" }] },
+        line: { text: t("terminal.lockPush", { enemy }), tone: "error" },
       };
-    case "wipe":
+    case "wipe": {
+      const count = event.files.length;
+      const files = event.files.map((f) => f.name).join(", ");
+      const text = count ? t("combat.wiped", { count }) : t("combat.wipedNone");
       return {
         windup: { hero: "idle", enemy: "attack" },
-        impact: {
-          ...IDLE,
-          floats: [{ target: "hero", text: c.wiped(event.files.length), tone: "poison" }],
+        impact: { ...IDLE, floats: [{ target: "hero", text, tone: "poison" }] },
+        line: {
+          text: count ? t("terminal.wipe", { enemy, files }) : t("terminal.wipeMissed", { enemy }),
+          tone: "error",
         },
-        line: { text: t.wipe(enemy, event.files.map((f) => f.name).join(", ")), tone: "error" },
       };
+    }
     case "teammate":
       return {
         windup: IDLE,
-        impact: { ...IDLE, floats: [{ target: "hero", text: c.teammate, tone: "heal" }] },
-        line: { text: t.teammate(event.commit.id, event.commit.message), tone: "success" },
+        impact: { ...IDLE, floats: [{ target: "hero", text: TEAMMATE_BRANCH, tone: "heal" }] },
+        line: {
+          text: t("terminal.teammate", { id: event.commit.id, message: event.commit.message }),
+          tone: "success",
+        },
       };
     case "enemyAttack": {
-      const note = event.blocked ? c.loseBlock(event.blocked) : event.pierce ? c.pierceNote : undefined;
+      const note = event.blocked
+        ? t("combat.loseBlock", { n: event.blocked })
+        : event.pierce
+          ? t("combat.pierceNote")
+          : undefined;
       return {
         windup: { hero: "idle", enemy: "attack" },
         impact: {
@@ -423,14 +471,21 @@ function present(
           barrier: event.blocked ? "block" : undefined,
           floats: [
             event.amount
-              ? { target: "hero", text: `-${event.amount} HP`, tone: event.pierce ? "poison" : "damage", note }
-              : { target: "hero", text: c.blockedAll, tone: "block", note },
+              ? {
+                  target: "hero",
+                  text: `-${event.amount} HP`,
+                  tone: event.pierce ? "poison" : "damage",
+                  note,
+                }
+              : { target: "hero", text: t("combat.blockedAll"), tone: "block", note },
           ],
         },
         line: {
           text: event.pierce
-            ? t.enemyPierce(enemy, event.amount)
-            : t.enemyAttack(enemy, event.amount, event.blocked),
+            ? t("terminal.enemyPierce", { enemy, n: event.amount })
+            : event.blocked
+              ? t("terminal.enemyAttackBlocked", { enemy, lost: event.amount, blocked: event.blocked })
+              : t("terminal.enemyAttack", { enemy, lost: event.amount }),
           tone: event.pierce ? "poison" : "combat",
         },
       };
@@ -447,13 +502,17 @@ function present(
           floats: [
             {
               target: "enemy",
-              text: staged.length ? c.stagedIn(staged.length) : c.injected(files.length),
+              text: staged.length
+                ? t("combat.stagedIn", { n: staged.length })
+                : t("combat.injected", { n: files.length }),
               tone: "file",
             },
           ],
         },
         line: {
-          text: staged.length ? t.enemyStage(enemy, list(staged)) : t.enemyInject(enemy, list(files)),
+          text: staged.length
+            ? t("terminal.enemyStage", { enemy, files: list(staged) })
+            : t("terminal.enemyInject", { enemy, files: list(files) }),
           tone: "hint",
         },
       };
@@ -465,9 +524,9 @@ function present(
           hero: "hit",
           enemy: "idle",
           aura: "poison",
-          floats: [{ target: "hero", text: c.cursed(event.amount), tone: "poison" }],
+          floats: [{ target: "hero", text: t("combat.cursed", { damage: event.amount }), tone: "poison" }],
         },
-        line: { text: t.curse(event.amount, event.stacks), tone: "poison" },
+        line: { text: t("terminal.curse", { damage: event.amount, stacks: event.stacks }), tone: "poison" },
       };
     case "corrupt":
       return {
@@ -476,9 +535,22 @@ function present(
           ...IDLE,
           aura: event.files.length ? "poison" : undefined,
           files: infection(event.files),
-          floats: [{ target: "enemy", text: c.corrupted(event.files.length), tone: "file" }],
+          floats: [
+            {
+              target: "enemy",
+              text: event.files.length
+                ? t("combat.corrupted", { count: event.files.length })
+                : t("combat.corruptedNone"),
+              tone: "file",
+            },
+          ],
         },
-        line: { text: t.corrupt(enemy, event.files.map((f) => f.name).join(", ")), tone: "poison" },
+        line: {
+          text: event.files.length
+            ? t("terminal.corrupt", { enemy, files: event.files.map((f) => f.name).join(", ") })
+            : t("terminal.corruptMissed", { enemy }),
+          tone: "poison",
+        },
       };
     case "hex":
     case "forced":
@@ -487,10 +559,21 @@ function present(
         impact: {
           ...IDLE,
           aura: "poison",
-          floats: [{ target: "hero", text: event.type === "hex" ? c.hexed : c.forced, tone: "poison" }],
+          floats: [
+            {
+              target: "hero",
+              text: event.type === "hex" ? t("combat.hexed") : t("combat.forced"),
+              tone: "poison",
+            },
+          ],
         },
         line: {
-          text: event.type === "hex" ? t.hex(enemy, event.commit?.id) : t.forced(enemy, event.commit.id),
+          text:
+            event.type === "forced"
+              ? t("terminal.forced", { enemy, id: event.commit.id })
+              : event.commit
+                ? t("terminal.hex", { enemy, id: event.commit.id })
+                : t("terminal.hexPending", { enemy }),
           tone: "poison",
         },
       };
@@ -500,18 +583,18 @@ function present(
         impact: {
           ...IDLE,
           aura: "relief",
-          floats: [{ target: "hero", text: c.revived(event.amount), tone: "heal" }],
+          floats: [{ target: "hero", text: t("combat.revived", { n: event.amount }), tone: "heal" }],
         },
-        line: { text: t.revive(event.amount), tone: "success" },
+        line: { text: t("terminal.revive", { n: event.amount }), tone: "success" },
       };
     case "armor":
       return {
         windup: IDLE,
         impact: {
           ...IDLE,
-          floats: [{ target: "enemy", text: c.gainBlock(event.amount), tone: "block" }],
+          floats: [{ target: "enemy", text: t("combat.gainBlock", { n: event.amount }), tone: "block" }],
         },
-        line: { text: t.enemyArmor(enemy, event.amount), tone: "hint" },
+        line: { text: t("terminal.enemyArmor", { enemy, n: event.amount }), tone: "hint" },
       };
   }
 }
@@ -535,7 +618,7 @@ export function playerFor(save: Save, chapter = save.chapter): PlayerState {
 }
 
 /** The part of the store kept in localStorage. */
-type SaveData = Pick<GameStore, "saves" | "controlMode">;
+type SaveData = Pick<GameStore, "saves" | "controlMode" | "locale">;
 
 function readRun(raw: unknown): ChapterRun {
   if (!raw || typeof raw !== "object") return EMPTY_RUN;
@@ -573,8 +656,9 @@ export function readSave(raw: unknown): Save {
 /** Never trust localStorage: anything unreadable falls back to an empty save. */
 function restoreSave(raw: unknown): Partial<GameStore> {
   if (!raw || typeof raw !== "object") return {};
-  const { saves, controlMode, ...old } = raw as Partial<SaveData> & { hasSave?: boolean };
+  const { saves, controlMode, locale, ...old } = raw as Partial<SaveData> & { hasSave?: boolean };
   return {
+    locale: isLocale(locale) ? locale : DEFAULT_LOCALE,
     controlMode: controlMode === "terminal" ? "terminal" : "cards",
     saves: {
       // Saves used to be shared by both modes; keep that progress under cards.
@@ -626,8 +710,8 @@ const createGame: StateCreator<GameStore> = (set, get) => {
       fx: { ...IDLE, key: nextId++ },
       log: appendLog(b.log, [
         won
-          ? { text: strings.terminal.won(encounter.enemy.name), tone: "success" }
-          : { text: strings.terminal.lost, tone: "error" },
+          ? { text: t("terminal.won", { enemy: encounter.enemy.name }), tone: "success" }
+          : { text: t("terminal.lost"), tone: "error" },
       ]),
     }));
     if (!won) return;
@@ -663,7 +747,7 @@ const createGame: StateCreator<GameStore> = (set, get) => {
     if (combat.status !== "ongoing") return finishBattle(combat);
     // The push used up the turn: empty the Energy orbs, pause, then hand over.
     patchBattle(() => ({ combat }));
-    get().print([{ text: strings.terminal.autoEnd, tone: "info" }]);
+    get().print([{ text: t("terminal.autoEnd"), tone: "info" }]);
     await wait(HANDOFF_MS);
     if (get().battle?.id === battleId) await playEndTurn();
   }
@@ -682,7 +766,9 @@ const createGame: StateCreator<GameStore> = (set, get) => {
       stats: { ...b.stats, turns: reply.combat.turn },
       log: appendLog(b.log, [
         {
-          text: strings.terminal.newTurn(reply.combat.turn, reply.missed, reply.combat.block),
+          text: reply.missed
+            ? t("terminal.newTurnFull", { turn: reply.combat.turn, count: reply.missed })
+            : t("terminal.newTurn", { turn: reply.combat.turn, block: reply.combat.block }),
           tone: reply.missed ? "hint" : "info",
         },
       ]),
@@ -694,6 +780,7 @@ const createGame: StateCreator<GameStore> = (set, get) => {
     saves: { cards: EMPTY_SAVE, terminal: EMPTY_SAVE },
     battle: null,
     controlMode: "cards",
+    locale: DEFAULT_LOCALE,
     targeting: null,
     input: "",
     focusTick: 0,
@@ -792,7 +879,6 @@ const createGame: StateCreator<GameStore> = (set, get) => {
           }
         : undefined;
       const vault = stashedFiles(git).length - stashedFiles(battle.git).length;
-      const c = strings.combat;
       const say = (text: string, tone: FloatTone, aura?: Aura): Fx => ({
         ...IDLE,
         key: nextId++,
@@ -800,12 +886,18 @@ const createGame: StateCreator<GameStore> = (set, get) => {
         floats: [{ target: "hero", text, tone }],
       });
       const timeFx: Partial<Record<typeof verb, () => Fx>> = {
-        stash: () => say(c.stashedFloat(vault), "file"),
-        pop: () => say(c.popBonus(POP_BONUS), "block", "power"),
-        reset: () => say(refunded ? `${c.resetFloat} ${c.refunded(refunded)}` : c.resetFloat, "file"),
-        revert: () => say(c.gainHp(healed), "heal", "relief"),
+        stash: () => say(t("combat.stashedFloat", { n: vault }), "file"),
+        pop: () => say(t("combat.popBonus", { n: POP_BONUS }), "block", "power"),
+        reset: () =>
+          say(
+            refunded
+              ? `${t("combat.resetFloat")} ${t("combat.refunded", { n: refunded })}`
+              : t("combat.resetFloat"),
+            "file",
+          ),
+        revert: () => say(t("combat.gainHp", { n: healed }), "heal", "relief"),
       };
-      if (refunded) get().print([{ text: strings.terminal.refund(refunded), tone: "success" }]);
+      if (refunded) get().print([{ text: t("terminal.refund", { n: refunded }), tone: "success" }]);
       const commits = pushed.filter((c) => !isMerge(c));
       const busy = verb === "push" || verb === "end" || outcome.events.length > 0;
       patchBattle((b) => ({
@@ -829,7 +921,7 @@ const createGame: StateCreator<GameStore> = (set, get) => {
       else if (busy) await playEffects(outcome);
       // A rebase only sets up the next push, so say so on the stage.
       else if (verb === "rebase") {
-        const banner = strings.combat.rebaseBanner(comboMultiplier({ rebased: true }));
+        const banner = t("combat.rebaseBanner", { n: comboMultiplier({ rebased: true }).toFixed(1) });
         patchBattle(() => ({ fx: { ...IDLE, key: nextId++, banner, aura: "power" } }));
         await wait(IMPACT_MS);
         if (get().battle?.id === battle.id && get().battle?.phase === "player") {
@@ -841,6 +933,7 @@ const createGame: StateCreator<GameStore> = (set, get) => {
     setInput: (input) => set({ input }),
     prefill: (input) => set((s) => ({ input, focusTick: s.focusTick + 1 })),
     setControlMode: (controlMode) => set({ controlMode }),
+    setLocale: (locale) => set((s) => (s.battle ? {} : { locale })),
     toggleTargeting: (verb) => {
       const { battle, targeting, runCommand } = get();
       if (battle?.phase !== "player") return;
@@ -867,12 +960,17 @@ export const useGameStore = create<GameStore>()(
   persist(createGame, {
     name: "commit-and-conquer",
     storage: createJSONStorage(() => localStorage),
-    partialize: ({ saves, controlMode }): SaveData => ({ saves, controlMode }),
+    partialize: ({ saves, controlMode, locale }): SaveData => ({ saves, controlMode, locale }),
     merge: (saved, current) => ({ ...current, ...restoreSave(saved) }),
     // `page.tsx` loads the save once the page has hydrated.
     skipHydration: true,
   }),
 );
+
+// The store holds the choice, so that it is saved; i18next follows it.
+useGameStore.subscribe(({ locale }) => {
+  if (locale !== i18n.language) void i18n.changeLanguage(locale);
+});
 
 /** What follows `git` for a card that needs a file. */
 export const targetCommand = (verb: TargetVerb) =>

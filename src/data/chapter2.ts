@@ -20,32 +20,22 @@ const lockMain = (turns: number): EnemyAction => ({ type: "lock_main", turns });
 const conflict = (file: string): EnemyAction => ({ type: "conflict", file });
 
 /** An intent that is just one hit. */
-const hit = (label: string, damage: number, description: string): EnemyIntent => ({
-  label: `${label} ${damage}`,
-  description: `${description}, gây ${damage} sát thương`,
-  actions: [attack(damage)],
-});
+const hit = (id: string, damage: number): EnemyIntent => ({ id, actions: [attack(damage)] });
 
 export const NOISE_CANCELLING_HEADPHONES: Relic = {
   id: "headphones",
-  name: "Tai Nghe Chống Ồn",
-  description: "git switch -c tốn 0 Energy",
   sprite: "relic-headphones",
   freeBranch: true,
 };
 
 export const SECOND_MONITOR: Relic = {
   id: "monitor",
-  name: "Màn Hình Phụ",
-  description: "Working Directory chứa thêm 1 file (6 → 7)",
   sprite: "relic-monitor",
   workingDirBonus: 1,
 };
 
 export const BACKUP_BRANCH: Relic = {
   id: "backup-branch",
-  name: "Nhánh Dự Phòng",
-  description: "Vào trận đã có sẵn nhánh hotfix sạch",
   sprite: "relic-branch",
   startBranch: "hotfix",
 };
@@ -59,10 +49,6 @@ export const CHAPTER_2: ChapterNode[] = [
     id: "branchling",
     step: "1",
     kind: "mob",
-    title: "Branchling",
-    subtitle: "Commit an toàn trên nhánh phụ",
-    briefing:
-      "Branchling khóa nhánh main từ lượt 2: commit thẳng vào main sẽ bị phản đòn 15 HP. Tạo nhánh bằng git switch -c hotfix, commit ở đó, git switch main, git merge hotfix rồi push để được Merge Burst.",
     requires: [],
     commands: ["git switch -c hotfix", "git switch main", "git merge hotfix"],
     enemy: {
@@ -71,12 +57,11 @@ export const CHAPTER_2: ChapterNode[] = [
       maxHp: 120,
       turnPattern: [
         {
-          label: "Khóa main + 6",
-          description: "Khóa nhánh main trong lượt tới và quất bạn, gây 6 sát thương",
+          id: "lockAndLash",
           actions: [attack(6), lockMain(1)],
         },
-        hit("Quất cành", 12, "Quất cành vào bạn"),
-        hit("ĐÁNH MẠNH", 16, "Đổ cả tán cây xuống. Hãy dựng giáp"),
+        hit("branchWhip", 12),
+        hit("canopyDrop", 16),
       ],
     },
     setup: [weapon("router.ts"), weapon("cache.ts"), shield("guard.ts")],
@@ -85,16 +70,12 @@ export const CHAPTER_2: ChapterNode[] = [
       [weapon("queue.ts"), buff("boost.ts")],
       [weapon("cron.ts"), shield("retry.ts"), heal("hotfix.ts")],
     ],
-    reward: { type: "maxHp", amount: 15, label: "+15 Max HP" },
+    reward: { type: "maxHp", amount: 15 },
   },
   {
     id: "twin-hydra",
     step: "2A",
     kind: "side",
-    title: "Twin Hydra",
-    subtitle: "Giáp chỉ vỡ bởi Merge Burst",
-    briefing:
-      "Lớp vảy kép nuốt trọn mọi đòn thường. Chỉ commit được đưa vào main bằng git merge (Merge Burst) mới đập vỡ được nó: tạo nhánh, commit file tấn công, merge rồi push.",
     requires: ["branchling"],
     commands: ["git switch -c feature", "git merge feature", "git push"],
     enemy: {
@@ -103,12 +84,7 @@ export const CHAPTER_2: ChapterNode[] = [
       maxHp: 150,
       startBlock: 60,
       burstOnly: true,
-      turnPattern: [
-        hit("Cắn", 10, "Một đầu lao tới cắn"),
-        hit("Cắn đôi", 14, "Cả hai đầu cùng cắn"),
-        hit("Cắn", 10, "Một đầu lao tới cắn"),
-        hit("ĐÁNH MẠNH", 18, "Hai đầu nện xuống. Hãy dựng giáp"),
-      ],
+      turnPattern: [hit("headBite", 10), hit("doubleBite", 14), hit("headBite", 10), hit("doubleSlam", 18)],
     },
     setup: [weapon("parser.ts"), weapon("lexer.ts"), shield("guard.ts")],
     supply: [
@@ -119,17 +95,12 @@ export const CHAPTER_2: ChapterNode[] = [
     reward: {
       type: "relic",
       relic: NOISE_CANCELLING_HEADPHONES,
-      label: "Relic: Tai Nghe Chống Ồn",
     },
   },
   {
     id: "conflict-imp",
     step: "2B",
     kind: "side",
-    title: "Conflict Imp",
-    subtitle: "Xử lý merge conflict",
-    briefing:
-      "Tiểu quỷ sửa lén app.ts trên main, nên lần merge tới sẽ bị conflict. Chọn resolve ours (giữ nhánh mới, có Merge Burst) hoặc resolve theirs (giữ main, được thêm giáp).",
     requires: ["branchling"],
     commands: ["git merge <branch>", "resolve ours", "resolve theirs"],
     enemy: {
@@ -138,17 +109,15 @@ export const CHAPTER_2: ChapterNode[] = [
       maxHp: 145,
       turnPattern: [
         {
-          label: "Sửa lén app.ts + 8",
-          description: "Gây 8 sát thương và sửa app.ts trên main: lần merge tới sẽ conflict",
+          id: "sneakyEdit",
           actions: [attack(8), conflict("app.ts")],
         },
         {
-          label: "Khóa main + 8",
-          description: "Gây 8 sát thương và khóa nhánh main trong lượt tới",
+          id: "lockAndHit",
           actions: [attack(8), lockMain(1)],
         },
-        hit("ĐÁNH MẠNH", 20, "Ném cả đống diff vào bạn. Hãy dựng giáp"),
-        hit("Cào", 12, "Cào bạn"),
+        hit("diffThrow", 20),
+        hit("claw", 12),
       ],
     },
     setup: [weapon("api.ts"), weapon("auth.ts"), shield("guard.ts")],
@@ -157,29 +126,21 @@ export const CHAPTER_2: ChapterNode[] = [
       [weapon("token.ts"), buff("boost.ts")],
       [weapon("proxy.ts"), shield("armor.ts"), heal("hotfix.ts")],
     ],
-    reward: { type: "relic", relic: SECOND_MONITOR, label: "Relic: Màn Hình Phụ" },
+    reward: { type: "relic", relic: SECOND_MONITOR },
   },
   {
     id: "branch-camp",
     step: "3",
     kind: "rest",
-    title: "Trạm Nghỉ Rừng Nhánh",
-    subtitle: "Chọn một nâng cấp",
-    briefing:
-      "Một khoảng rừng yên tĩnh giữa các nhánh cây. Bạn chỉ chọn được một: hồi 50% Max HP, hoặc rèn bàn phím để tăng ATK đến hết chương.",
     requires: ["twin-hydra", "conflict-imp"],
     commands: ["git stash", "git rebase"],
-    reward: { type: "forge", label: `+${CAMP_RULES.atk} ATK hoặc hồi 50% HP` },
+    reward: { type: "forge" },
     rest: CAMP_RULES,
   },
   {
     id: "deadlock-knight",
     step: "4",
     kind: "elite",
-    title: "Deadlock Knight",
-    subtitle: "Khóa, nhét rác, nện mạnh",
-    briefing:
-      "Hiệp sĩ thay phiên khóa main, nhét rác vào Staging Area và nện 20 sát thương. Gỡ rác bằng git restore --staged, làm việc trên nhánh phụ khi main bị khóa.",
     requires: ["branch-camp"],
     commands: ["git switch -c hotfix", "git restore --staged <file>", "git merge hotfix"],
     enemy: {
@@ -188,16 +149,14 @@ export const CHAPTER_2: ChapterNode[] = [
       maxHp: 190,
       turnPattern: [
         {
-          label: "Khóa main",
-          description: "Khóa nhánh main trong lượt tới",
+          id: "lockMain",
           actions: [lockMain(1)],
         },
         {
-          label: "Nhét rác",
-          description: "Nhét deadlock.log vào Staging Area",
+          id: "litterLog",
           actions: [injectStaged(trash("deadlock.log"))],
         },
-        hit("ĐÁNH MẠNH", 20, "Bổ khiên xuống. Hãy dựng giáp"),
+        hit("shieldSlam", 20),
       ],
     },
     setup: [weapon("mutex.ts"), weapon("thread.ts"), shield("guard.ts"), buff("boost.ts")],
@@ -206,16 +165,12 @@ export const CHAPTER_2: ChapterNode[] = [
       [weapon("lock.ts"), weapon("sync.ts"), buff("crit.ts")],
       [weapon("async.ts"), shield("armor.ts"), heal("hotfix.ts")],
     ],
-    reward: { type: "relic", relic: BACKUP_BRANCH, label: "Relic: Nhánh Dự Phòng" },
+    reward: { type: "relic", relic: BACKUP_BRANCH },
   },
   {
     id: "merge-hydra",
     step: "5",
     kind: "boss",
-    title: "The Merge Hydra",
-    subtitle: "Trùm Chương 2",
-    briefing:
-      "Trùm khóa main, gây merge conflict và phun độc xuyên giáp. Dưới một nửa HP nó sang giai đoạn hai, khóa lâu hơn và đánh mạnh hơn.",
     requires: ["deadlock-knight"],
     commands: ["git switch -c <branch>", "git merge <branch>", "resolve ours", "resolve theirs"],
     enemy: {
@@ -224,41 +179,35 @@ export const CHAPTER_2: ChapterNode[] = [
       maxHp: 230,
       turnPattern: [
         {
-          label: "Khóa main + 6",
-          description: "Gây 6 sát thương và khóa nhánh main trong lượt tới",
+          id: "lockAndHit",
           actions: [attack(6), lockMain(1)],
         },
         {
-          label: "Conflict + 8",
-          description: "Gây 8 sát thương và sửa app.ts trên main: lần merge tới sẽ conflict",
+          id: "mergeConflict",
           actions: [attack(8), conflict("app.ts")],
         },
         {
-          label: "Phun độc 6",
-          description: "Phun độc xuyên giáp, gây 6 sát thương",
+          id: "venomSpit",
           actions: [pierce(6)],
         },
-        hit("ĐÁNH MẠNH", 18, "Ba cái đầu cùng bổ xuống. Hãy dựng giáp"),
+        hit("tripleSlam", 18),
       ],
       enrage: {
         below: 0.5,
         turnPattern: [
           {
-            label: "Khóa main 2 lượt",
-            description: "Khóa nhánh main 2 lượt và phun độc xuyên giáp 4",
+            id: "longLock",
             actions: [pierce(4), lockMain(2)],
           },
           {
-            label: "Conflict + 12",
-            description: "Gây 12 sát thương và sửa config.ts trên main",
+            id: "editConfig",
             actions: [attack(12), conflict("config.ts")],
           },
           {
-            label: "Phun độc 8",
-            description: "Phun độc xuyên giáp, gây 8 sát thương",
+            id: "venomSpit",
             actions: [pierce(8)],
           },
-          hit("BÃO MERGE", 22, "Cả sáu cái đầu cùng bổ xuống. Một lớp giáp là không đủ"),
+          hit("mergeStorm", 22),
         ],
       },
     },
@@ -269,6 +218,6 @@ export const CHAPTER_2: ChapterNode[] = [
       [shield("barrier.ts"), weapon("docker.ts"), buff("crit.ts")],
       [weapon("merge.ts"), shield("armor.ts"), heal("patch.ts")],
     ],
-    reward: { type: "victory", label: "Mở khóa Chương 3" },
+    reward: { type: "victory" },
   },
 ];
